@@ -125,7 +125,7 @@ Filename: https://github.com/sabrogden/Ditto/wiki; Description: {cm:ViewHelp}; F
 Filename: https://github.com/sabrogden/Ditto/releases; Description: {cm:ViewChangeHistory}; Flags: nowait postinstall skipifsilent shellexec unchecked
 
 [Registry]
-Root: HKCU; Subkey: Software\Ditto; Flags: uninsdeletekey
+Root: HKCU; Subkey: Software\Ditto; Flags: dontcreatekey
 Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: string; ValueName: Ditto; flags: uninsdeletevalue; ValueData: {app}\Ditto.exe
 
 Root: HKCU; Subkey: Software\Ditto; ValueType: dword; ValueName: SetFocus_iexplore.exe; ValueData: 00000001

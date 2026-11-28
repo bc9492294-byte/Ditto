@@ -22,6 +22,34 @@
 #define HP_TIMER_DELAY  7102
 #define HP_TIMER_GIF    7103
 
+
+// ---- temporary diagnostics (Documents\Area de Transferencia\dittoplus_log.txt) ----
+#include <shlobj.h>
+static int g_hpLogCount = 0;
+void HpLog(LPCTSTR fmt, ...)
+{
+	if (g_hpLogCount > 400)
+		return;
+	g_hpLogCount++;
+	TCHAR docs[MAX_PATH] = { 0 };
+	if (FAILED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, 0, docs)))
+		return;
+	CString path = CString(docs) + _T("\\Area de Transferencia\\dittoplus_log.txt");
+	CString msg;
+	va_list args;
+	va_start(args, fmt);
+	msg.FormatV(fmt, args);
+	va_end(args);
+	CString line;
+	line.Format(_T("%u: %s\r\n"), ::GetTickCount(), (LPCTSTR)msg);
+	FILE *f = NULL;
+	if (_tfopen_s(&f, path, _T("a, ccs=UTF-8")) == 0 && f)
+	{
+		_fputts(line, f);
+		fclose(f);
+	}
+}
+
 static int HpMin(int a, int b) { return a < b ? a : b; }
 static int HpMax(int a, int b) { return a > b ? a : b; }
 static double HpMinD(double a, double b) { return a < b ? a : b; }
@@ -615,6 +643,7 @@ void CHoverPreviewWnd::Request(int clipId, int row, CRect rowScreenRect, CWnd *p
 	m_pList = pList;
 	m_anchorRow = rowScreenRect;
 	m_row = row;
+	HpLog(_T("Request clip=%d row=%d cur=%d pending=%d empty=%d showing=%d rect=%d,%d,%d,%d"), clipId, row, m_clipId, m_pendingClipId, m_emptyClipId, IsShowing() ? 1 : 0, rowScreenRect.left, rowScreenRect.top, rowScreenRect.right, rowScreenRect.bottom);
 
 	if (clipId <= 0)
 	{
@@ -715,7 +744,9 @@ void CHoverPreviewWnd::LoadAndShow()
 	else
 	{
 		CClipPreviewSource src;
-		if (!src.Load(id, CHoverPreviewSettings::Video() != FALSE))
+		bool loaded = src.Load(id, CHoverPreviewSettings::Video() != FALSE);
+		HpLog(_T("Load clip=%d ok=%d bmp=%d video=%d file=%s"), id, loaded ? 1 : 0, src.bitmap ? 1 : 0, src.isVideo ? 1 : 0, (LPCTSTR)src.filePath);
+		if (!loaded)
 		{
 			m_emptyClipId = id;
 			m_clipId = -1;
@@ -884,6 +915,7 @@ void CHoverPreviewWnd::Reposition()
 	if (y < work.top) y = work.top;
 
 	SetWindowPos(&wndTopMost, x, y, W, H, SWP_NOACTIVATE);
+	HpLog(_T("Reposition x=%d y=%d W=%d H=%d work=%d,%d,%d,%d owner=%d,%d,%d,%d"), x, y, W, H, work.left, work.top, work.right, work.bottom, owner.left, owner.top, owner.right, owner.bottom);
 	LayoutVideo();
 }
 
@@ -1028,6 +1060,12 @@ void CHoverPreviewWnd::OnPlayerEvent(void *pEventHeader)
 
 void CHoverPreviewWnd::HidePreview()
 {
+	if (IsShowing() || m_pendingClipId > 0)
+	{
+		CPoint cp;
+		::GetCursorPos(&cp);
+		HpLog(_T("HidePreview cursor=%d,%d clip=%d"), cp.x, cp.y, m_clipId);
+	}
 	KillTimer(HP_TIMER_TRACK);
 	KillTimer(HP_TIMER_DELAY);
 	KillTimer(HP_TIMER_GIF);

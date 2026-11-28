@@ -2160,8 +2160,15 @@ void CQListCtrl::OnMouseMove(UINT nFlags, CPoint point)
 	CListCtrl::OnMouseMove(nFlags, point);
 }
 
+void HpLog(LPCTSTR fmt, ...);
 void CQListCtrl::UpdateHoverPreview(CPoint point)
 {
+	static int s_calls = 0;
+	if (s_calls < 5)
+	{
+		s_calls++;
+		HpLog(_T("UpdateHoverPreview pt=%d,%d enabled=%d"), point.x, point.y, CHoverPreviewSettings::Enabled());
+	}
 	if (CHoverPreviewSettings::Enabled() == FALSE)
 	{
 		HideHoverPreview();
@@ -2174,6 +2181,11 @@ void CQListCtrl::UpdateHoverPreview(CPoint point)
 
 	UINT flags = 0;
 	int item = HitTest(point, &flags);
+	if (s_calls < 8)
+	{
+		s_calls++;
+		HpLog(_T("HitTest item=%d flags=%u"), item, flags);
+	}
 	if (item < 0)
 	{
 		HideHoverPreview();
@@ -2183,7 +2195,9 @@ void CQListCtrl::UpdateHoverPreview(CPoint point)
 	if (m_pHoverPreview == NULL)
 	{
 		m_pHoverPreview = new CHoverPreviewWnd();
-		if (!m_pHoverPreview->CreatePreview())
+		BOOL created = m_pHoverPreview->CreatePreview();
+		HpLog(_T("CreatePreview=%d err=%u"), created, ::GetLastError());
+		if (!created)
 		{
 			delete m_pHoverPreview;
 			m_pHoverPreview = NULL;
