@@ -1,8 +1,10 @@
 ﻿#pragma once
 
-// Ditto+ : simple image editor. When it closes, the edited picture goes to the clipboard.
+// Orbia : image editor with editable objects (arrows, shapes, text, strokes...).
+// When it closes, the edited picture goes to the clipboard.
 
 #include <vector>
+#include <memory>
 
 class CImageEditorWnd;
 
@@ -22,7 +24,7 @@ public:
 	// Takes ownership of bmp.
 	static bool Open(Gdiplus::Bitmap *bmp, const CString &title);
 
-	enum Tool { T_PEN, T_MARKER, T_LINE, T_ARROW, T_RECT, T_ELLIPSE, T_TEXT, T_BLUR, T_CROP, T_COUNT };
+	enum Tool { T_SELECT, T_PEN, T_MARKER, T_LINE, T_ARROW, T_RECT, T_ELLIPSE, T_TEXT, T_BLUR, T_CROP, T_COUNT };
 
 	void TextBoxCommit();
 	void TextBoxCancel();
@@ -32,7 +34,7 @@ protected:
 	virtual ~CImageEditorWnd();
 	virtual void PostNcDestroy();
 
-	enum BtnKind { K_TOOL, K_COLOR, K_CUSTOMCOLOR, K_THINNER, K_THICKER, K_FILL, K_UNDO, K_REDO, K_ROTATE, K_SAVE, K_DISCARD, K_COPY, K_FIT };
+	enum BtnKind { K_TOOL, K_COLOR, K_CUSTOMCOLOR, K_THINNER, K_THICKER, K_FILL, K_UNDO, K_REDO, K_ROTATE, K_SAVE, K_DISCARD, K_COPY, K_FIT, K_DELETE };
 
 	struct Btn
 	{
@@ -43,15 +45,23 @@ protected:
 		CString key;
 	};
 
-	struct Op
+	struct Obj
 	{
 		int tool;
-		Gdiplus::Color color;
-		float width;
+		Gdiplus::ARGB color;
+		float width;      // stroke width, or font size in pixels for text
 		bool fill;
 		std::vector<Gdiplus::PointF> pts;
 		CString text;
 	};
+
+	struct State
+	{
+		std::shared_ptr<Gdiplus::Bitmap> base;
+		std::vector<Obj> objs;
+	};
+
+	enum DragMode { D_NONE, D_DRAW, D_MOVE, D_RESIZE, D_PAN };
 
 	int  S(int v);
 	void Layout();
@@ -59,16 +69,27 @@ protected:
 	void FitToWindow();
 	void SetZoom(double z, CPoint anchorClient);
 	Gdiplus::PointF ScreenToImage(CPoint p);
-	CPoint ImageToScreen(Gdiplus::PointF p);
+	Gdiplus::PointF ImageToScreenF(Gdiplus::PointF p);
 	void InvalidateCache();
 	void BuildCache();
-	void DrawOp(Gdiplus::Graphics &g, const Op &op, bool preview);
-	void Commit(Op &op);
+	UINT ImgW() { return m_base->GetWidth(); }
+	UINT ImgH() { return m_base->GetHeight(); }
+
+	void DrawObj(Gdiplus::Graphics &g, const Obj &o, bool preview);
+	Gdiplus::RectF ObjBounds(const Obj &o);
+	bool HitObj(const Obj &o, Gdiplus::PointF p, float tol);
+	int  HitTestObjects(Gdiplus::PointF p);
+	int  HitTestHandle(CPoint client);   // -1 none, 0..7 box handles, 10/11 line ends
+	void GetHandles(const Obj &o, std::vector<Gdiplus::PointF> &handles);
+	void MoveObj(Obj &o, float dx, float dy);
+	void ResizeObj(Obj &o, const Obj &orig, int handle, Gdiplus::PointF p, bool keepRatio);
+
+	Gdiplus::Bitmap *Flatten();
 	void PushUndo();
 	void Undo();
 	void Redo();
+	void Changed();
 	void Rotate();
-	void Pixelate(Gdiplus::RectF r, int block);
 	void Crop(Gdiplus::RectF r);
 	void CopyNow();
 	void SaveAs();
@@ -76,16 +97,21 @@ protected:
 	void ClickButton(const Btn &b);
 	void SetTool(int t);
 	void ChangeWidth(int delta);
-	void BeginText(CPoint client);
+	void ApplyColorToSelection();
+	void DeleteSelection();
+	void BeginText(CPoint client, int editIndex);
 	float TextPixelSize();
 	Gdiplus::RectF NormRect(Gdiplus::PointF a, Gdiplus::PointF b);
 	Gdiplus::PointF Constrain(Gdiplus::PointF a, Gdiplus::PointF b, int tool);
 	void DrawButton(Gdiplus::Graphics &g, const Btn &b, int index);
 	void UpdateTitle();
+	void Toast(LPCTSTR text);
 
-	Gdiplus::Bitmap *m_img;
-	std::vector<Gdiplus::Bitmap *> m_undo;
-	std::vector<Gdiplus::Bitmap *> m_redo;
+	std::shared_ptr<Gdiplus::Bitmap> m_base;
+	std::vector<Obj> m_objs;
+	std::vector<State> m_undo;
+	std::vector<State> m_redo;
+	int m_sel;
 
 	int m_tool;
 	Gdiplus::Color m_color;
@@ -96,14 +122,18 @@ protected:
 	CString m_title;
 
 	double m_zoom;
-	double m_offX, m_offY;   // client position of image origin
+	double m_offX, m_offY;   // canvas position of image origin
 	bool m_fitMode;
 
-	bool m_drawing;
-	bool m_panning;
-	CPoint m_panStart;
+	DragMode m_drag;
+	CPoint m_dragStartClient;
+	Gdiplus::PointF m_dragStartImg;
+	bool m_dragMoved;
+	State m_preDrag;
+	Obj m_origObj;
+	int m_handle;
 	double m_panOffX, m_panOffY;
-	Op m_cur;
+	Obj m_cur;
 
 	std::vector<Btn> m_buttons;
 	int m_hoverBtn;
@@ -113,6 +143,7 @@ protected:
 	CEditorTextBox m_textBox;
 	CFont m_textFont;
 	Gdiplus::PointF m_textPos;
+	int m_textEditIndex;
 	CBrush m_textBkBrush;
 
 	HBITMAP m_cache;
@@ -120,13 +151,13 @@ protected:
 	double m_cacheZoom;
 
 	CString m_toast;
-	DWORD m_toastUntil;
 
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
 	afx_msg void OnPaint();
 	afx_msg BOOL OnEraseBkgnd(CDC *pDC);
 	afx_msg void OnSize(UINT nType, int cx, int cy);
 	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
+	afx_msg void OnLButtonDblClk(UINT nFlags, CPoint point);
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
 	afx_msg void OnMButtonDown(UINT nFlags, CPoint point);

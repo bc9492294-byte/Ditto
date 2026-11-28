@@ -1,4 +1,4 @@
-﻿// Ditto+ : simple image editor. When it closes, the edited picture goes to the clipboard.
+﻿// Orbia : image editor with editable objects. When it closes, the edited picture goes to the clipboard.
 
 #include "stdafx.h"
 #include "CP_Main.h"
@@ -6,6 +6,7 @@
 #include "HoverPreview.h"
 #include "Options.h"
 #include <dwmapi.h>
+#include <math.h>
 
 #pragma comment(lib, "dwmapi.lib")
 
@@ -18,27 +19,20 @@
 static int EdMin(int a, int b) { return a < b ? a : b; }
 static int EdMax(int a, int b) { return a > b ? a : b; }
 static double EdMinD(double a, double b) { return a < b ? a : b; }
-static double EdMaxD(double a, double b) { return a > b ? a : b; }
+static float EdMinF(float a, float b) { return a < b ? a : b; }
+static float EdMaxF(float a, float b) { return a > b ? a : b; }
 
 static const DWORD g_palette[] = {
-	0xFFEF4444, // red
-	0xFFF97316, // orange
-	0xFFFACC15, // yellow
-	0xFF22C55E, // green
-	0xFF06B6D4, // cyan
-	0xFF3B82F6, // blue
-	0xFFA855F7, // purple
-	0xFFEC4899, // pink
-	0xFF000000, // black
-	0xFFFFFFFF  // white
+	0xFFEF4444, 0xFFF97316, 0xFFFACC15, 0xFF22C55E, 0xFF06B6D4,
+	0xFF3B82F6, 0xFFA855F7, 0xFFEC4899, 0xFF000000, 0xFFFFFFFF
 };
 static const int g_paletteCount = sizeof(g_palette) / sizeof(g_palette[0]);
 
 static const WCHAR *g_toolNames[CImageEditorWnd::T_COUNT] = {
-	L"Caneta", L"Marca-texto", L"Linha", L"Seta", L"Retângulo", L"Elipse", L"Texto", L"Borrar", L"Recortar"
+	L"Selecionar / mover", L"Caneta", L"Marca-texto", L"Linha", L"Seta", L"Retângulo", L"Elipse", L"Texto", L"Borrar", L"Recortar"
 };
 static const WCHAR *g_toolKeys[CImageEditorWnd::T_COUNT] = {
-	L"P", L"M", L"L", L"A", L"R", L"E", L"T", L"B", L"C"
+	L"V", L"P", L"M", L"L", L"A", L"R", L"E", L"T", L"B", L"C"
 };
 
 static Gdiplus::TextureBrush *MakeCheckerBrush(int cell)
@@ -60,11 +54,41 @@ static void AddRoundRect(Gdiplus::GraphicsPath &path, Gdiplus::RectF r, float ra
 	float d = radius * 2;
 	if (d > r.Width) d = r.Width;
 	if (d > r.Height) d = r.Height;
+	if (d < 1) d = 1;
 	path.AddArc(r.X, r.Y, d, d, 180, 90);
 	path.AddArc(r.X + r.Width - d, r.Y, d, d, 270, 90);
 	path.AddArc(r.X + r.Width - d, r.Y + r.Height - d, d, d, 0, 90);
 	path.AddArc(r.X, r.Y + r.Height - d, d, d, 90, 90);
 	path.CloseFigure();
+}
+
+static float DistToSegment(Gdiplus::PointF p, Gdiplus::PointF a, Gdiplus::PointF b)
+{
+	float dx = b.X - a.X, dy = b.Y - a.Y;
+	float len2 = dx * dx + dy * dy;
+	float t = 0;
+	if (len2 > 0.0001f)
+	{
+		t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2;
+		if (t < 0) t = 0;
+		if (t > 1) t = 1;
+	}
+	float cx = a.X + t * dx - p.X, cy = a.Y + t * dy - p.Y;
+	return sqrtf(cx * cx + cy * cy);
+}
+
+static Gdiplus::RectF MeasureText(const CString &text, float px)
+{
+	static Gdiplus::Bitmap *s_measureBmp = NULL;
+	if (s_measureBmp == NULL)
+		s_measureBmp = new Gdiplus::Bitmap(4, 4, PixelFormat32bppARGB);
+	Gdiplus::Graphics g(s_measureBmp);
+	g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+	Gdiplus::Font font(L"Segoe UI", px, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+	Gdiplus::RectF r;
+	CString t = text.IsEmpty() ? CString(L" ") : text;
+	g.MeasureString(t, -1, &font, Gdiplus::PointF(0, 0), &r);
+	return r;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -108,6 +132,7 @@ BEGIN_MESSAGE_MAP(CImageEditorWnd, CWnd)
 	ON_WM_ERASEBKGND()
 	ON_WM_SIZE()
 	ON_WM_LBUTTONDOWN()
+	ON_WM_LBUTTONDBLCLK()
 	ON_WM_LBUTTONUP()
 	ON_WM_MOUSEMOVE()
 	ON_WM_MBUTTONDOWN()
@@ -149,7 +174,7 @@ bool CImageEditorWnd::Open(Gdiplus::Bitmap *bmp, const CString &title)
 	rc.bottom = rc.top + H;
 
 	CString cls = AfxRegisterWndClass(CS_DBLCLKS, ::LoadCursor(NULL, IDC_ARROW), NULL, AfxGetApp()->LoadIcon(IDR_MAINFRAME));
-	if (!w->CreateEx(WS_EX_APPWINDOW, cls, L"Editor de imagem", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, rc, NULL, 0))
+	if (!w->CreateEx(WS_EX_APPWINDOW, cls, L"Orbia — Editor de imagem", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, rc, NULL, 0))
 	{
 		delete w;
 		return false;
@@ -165,10 +190,11 @@ bool CImageEditorWnd::Open(Gdiplus::Bitmap *bmp, const CString &title)
 
 CImageEditorWnd::CImageEditorWnd(Gdiplus::Bitmap *bmp)
 {
-	m_img = bmp;
-	m_tool = CGetSetOptions::GetProfileLong(_T("DittoPlus_EditorTool"), T_PEN);
+	m_base.reset(bmp);
+	m_sel = -1;
+	m_tool = CGetSetOptions::GetProfileLong(_T("DittoPlus_EditorTool2"), T_ARROW);
 	if (m_tool < 0 || m_tool >= T_COUNT || m_tool == T_CROP)
-		m_tool = T_PEN;
+		m_tool = T_ARROW;
 	m_color = Gdiplus::Color((Gdiplus::ARGB)(DWORD)CGetSetOptions::GetProfileLong(_T("DittoPlus_EditorColor"), (long)0xFFEF4444));
 	m_width = CGetSetOptions::GetProfileLong(_T("DittoPlus_EditorWidth"), 4);
 	if (m_width < 1 || m_width > 60)
@@ -179,30 +205,28 @@ CImageEditorWnd::CImageEditorWnd(Gdiplus::Bitmap *bmp)
 	m_zoom = 1.0;
 	m_offX = m_offY = 0;
 	m_fitMode = true;
-	m_drawing = false;
-	m_panning = false;
+	m_drag = D_NONE;
+	m_dragMoved = false;
+	m_handle = -1;
 	m_panOffX = m_panOffY = 0;
 	m_hoverBtn = -1;
 	m_pressedBtn = -1;
 	m_trackingLeave = false;
+	m_textEditIndex = -1;
 	m_cache = NULL;
 	m_cacheSize = CSize(0, 0);
 	m_cacheZoom = 0;
-	m_toastUntil = 0;
 	m_textBox.m_pEditor = this;
 }
 
 CImageEditorWnd::~CImageEditorWnd()
 {
 	InvalidateCache();
-	delete m_img;
-	for (size_t i = 0; i < m_undo.size(); i++) delete m_undo[i];
-	for (size_t i = 0; i < m_redo.size(); i++) delete m_redo[i];
 }
 
 void CImageEditorWnd::PostNcDestroy()
 {
-	CGetSetOptions::SetProfileLong(_T("DittoPlus_EditorTool"), m_tool);
+	CGetSetOptions::SetProfileLong(_T("DittoPlus_EditorTool2"), m_tool);
 	CGetSetOptions::SetProfileLong(_T("DittoPlus_EditorColor"), (long)m_color.GetValue());
 	CGetSetOptions::SetProfileLong(_T("DittoPlus_EditorWidth"), m_width);
 	delete this;
@@ -243,8 +267,15 @@ void CImageEditorWnd::UpdateTitle()
 	if (m_hWnd == NULL)
 		return;
 	CString t;
-	t.Format(L"Editor de imagem — %s  (%u × %u)%s", (LPCTSTR)m_title, m_img->GetWidth(), m_img->GetHeight(), m_modified ? L"  •  editada" : L"");
+	t.Format(L"Orbia — Editor de imagem — %s  (%u × %u)%s", (LPCTSTR)m_title, ImgW(), ImgH(), m_modified ? L"  •  editada" : L"");
 	SetWindowText(t);
+}
+
+void CImageEditorWnd::Toast(LPCTSTR text)
+{
+	m_toast = text;
+	SetTimer(ED_TIMER_TOAST, 1800, NULL);
+	Invalidate(FALSE);
 }
 
 CRect CImageEditorWnd::CanvasRect()
@@ -252,7 +283,7 @@ CRect CImageEditorWnd::CanvasRect()
 	CRect rc;
 	GetClientRect(rc);
 	rc.top += S(52);
-	rc.left += S(150);
+	rc.left += S(170);
 	rc.bottom -= S(26);
 	if (rc.bottom < rc.top) rc.bottom = rc.top;
 	if (rc.right < rc.left) rc.right = rc.left;
@@ -266,23 +297,33 @@ void CImageEditorWnd::Layout()
 	GetClientRect(client);
 
 	int top = S(52);
-	int left = S(150);
+	int left = S(170);
 
-	// tools
 	int y = top + S(10);
 	for (int t = 0; t < T_COUNT; t++)
 	{
 		Btn b;
-		b.rc = CRect(S(8), y, left - S(8), y + S(36));
+		b.rc = CRect(S(8), y, left - S(8), y + S(34));
 		b.kind = K_TOOL;
 		b.value = t;
 		b.label = g_toolNames[t];
 		b.key = g_toolKeys[t];
 		m_buttons.push_back(b);
-		y += S(40);
+		y += S(38);
+		if (t == T_SELECT)
+			y += S(8);
+	}
+	y += S(10);
+	{
+		Btn b;
+		b.rc = CRect(S(8), y, left - S(8), y + S(34));
+		b.kind = K_DELETE;
+		b.value = 0;
+		b.label = L"Apagar selecionado";
+		b.key = L"Del";
+		m_buttons.push_back(b);
 	}
 
-	// colors
 	int cy = top / 2;
 	int x = left + S(12);
 	for (int i = 0; i < g_paletteCount; i++)
@@ -303,8 +344,6 @@ void CImageEditorWnd::Layout()
 		m_buttons.push_back(b);
 		x += S(44);
 	}
-
-	// width
 	{
 		Btn b;
 		b.rc = CRect(x, cy - S(15), x + S(30), cy + S(15));
@@ -331,7 +370,6 @@ void CImageEditorWnd::Layout()
 		x += S(96);
 	}
 
-	// right side actions
 	struct { int kind; int w; const WCHAR *label; } actions[] = {
 		{ K_COPY, 168, L"Copiar e fechar" },
 		{ K_DISCARD, 100, L"Descartar" },
@@ -350,7 +388,7 @@ void CImageEditorWnd::Layout()
 		b.kind = actions[i].kind;
 		b.value = 0;
 		b.label = actions[i].label;
-		if (b.rc.left > x + S(8))   // only if it fits
+		if (b.rc.left > x + S(8))
 			m_buttons.push_back(b);
 		rx -= w + S(8);
 		if (i == 2)
@@ -361,10 +399,10 @@ void CImageEditorWnd::Layout()
 void CImageEditorWnd::FitToWindow()
 {
 	CRect c = CanvasRect();
-	if (c.Width() <= 0 || c.Height() <= 0 || m_img == NULL)
+	if (c.Width() <= 0 || c.Height() <= 0 || !m_base)
 		return;
 
-	double iw = m_img->GetWidth(), ih = m_img->GetHeight();
+	double iw = ImgW(), ih = ImgH();
 	double z = EdMinD((c.Width() - S(40)) / iw, (c.Height() - S(40)) / ih);
 	if (z > 1.0) z = 1.0;
 	if (z < 0.02) z = 0.02;
@@ -396,10 +434,10 @@ Gdiplus::PointF CImageEditorWnd::ScreenToImage(CPoint p)
 	return Gdiplus::PointF((Gdiplus::REAL)((p.x - c.left - m_offX) / m_zoom), (Gdiplus::REAL)((p.y - c.top - m_offY) / m_zoom));
 }
 
-CPoint CImageEditorWnd::ImageToScreen(Gdiplus::PointF p)
+Gdiplus::PointF CImageEditorWnd::ImageToScreenF(Gdiplus::PointF p)
 {
 	CRect c = CanvasRect();
-	return CPoint((int)(c.left + m_offX + p.X * m_zoom), (int)(c.top + m_offY + p.Y * m_zoom));
+	return Gdiplus::PointF((Gdiplus::REAL)(c.left + m_offX + p.X * m_zoom), (Gdiplus::REAL)(c.top + m_offY + p.Y * m_zoom));
 }
 
 void CImageEditorWnd::InvalidateCache()
@@ -415,7 +453,7 @@ void CImageEditorWnd::InvalidateCache()
 void CImageEditorWnd::BuildCache()
 {
 	InvalidateCache();
-	UINT iw = m_img->GetWidth(), ih = m_img->GetHeight();
+	UINT iw = ImgW(), ih = ImgH();
 	int cw = EdMax(1, (int)(iw * m_zoom + 0.5));
 	int ch = EdMax(1, (int)(ih * m_zoom + 0.5));
 
@@ -441,7 +479,7 @@ void CImageEditorWnd::BuildCache()
 		delete checker;
 		g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 		g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-		g.DrawImage(m_img, Gdiplus::Rect(0, 0, cw, ch), 0, 0, iw, ih, Gdiplus::UnitPixel);
+		g.DrawImage(m_base.get(), Gdiplus::Rect(0, 0, cw, ch), 0, 0, iw, ih, Gdiplus::UnitPixel);
 	}
 	::SelectObject(hdc, old);
 	::DeleteDC(hdc);
@@ -484,29 +522,214 @@ Gdiplus::PointF CImageEditorWnd::Constrain(Gdiplus::PointF a, Gdiplus::PointF b,
 	return b;
 }
 
-void CImageEditorWnd::DrawOp(Gdiplus::Graphics &g, const Op &op, bool preview)
+////////////////////////////////////////////////////////////////////////////////
+// Objects
+
+Gdiplus::RectF CImageEditorWnd::ObjBounds(const Obj &o)
 {
-	if (op.pts.empty())
+	if (o.pts.empty())
+		return Gdiplus::RectF(0, 0, 0, 0);
+
+	if (o.tool == T_TEXT)
+	{
+		Gdiplus::RectF m = MeasureText(o.text, o.width);
+		return Gdiplus::RectF(o.pts[0].X, o.pts[0].Y, m.Width, m.Height);
+	}
+
+	float x1 = o.pts[0].X, y1 = o.pts[0].Y, x2 = x1, y2 = y1;
+	for (size_t i = 1; i < o.pts.size(); i++)
+	{
+		x1 = EdMinF(x1, o.pts[i].X);
+		y1 = EdMinF(y1, o.pts[i].Y);
+		x2 = EdMaxF(x2, o.pts[i].X);
+		y2 = EdMaxF(y2, o.pts[i].Y);
+	}
+	return Gdiplus::RectF(x1, y1, x2 - x1, y2 - y1);
+}
+
+bool CImageEditorWnd::HitObj(const Obj &o, Gdiplus::PointF p, float tol)
+{
+	if (o.pts.empty())
+		return false;
+
+	float w = o.width;
+	if (o.tool == T_MARKER)
+		w = w * 3 + 6;
+
+	switch (o.tool)
+	{
+	case T_PEN:
+	case T_MARKER:
+		if (o.pts.size() == 1)
+			return DistToSegment(p, o.pts[0], o.pts[0]) <= tol + w / 2;
+		for (size_t i = 1; i < o.pts.size(); i++)
+			if (DistToSegment(p, o.pts[i - 1], o.pts[i]) <= tol + w / 2)
+				return true;
+		return false;
+	case T_LINE:
+	case T_ARROW:
+		if (o.pts.size() < 2)
+			return false;
+		return DistToSegment(p, o.pts[0], o.pts[1]) <= tol + w / 2 + 2;
+	default:
+	{
+		Gdiplus::RectF r = ObjBounds(o);
+		float grow = tol + (o.tool == T_TEXT ? 0 : w / 2);
+		r.Inflate(grow, grow);
+		return r.Contains(p) != FALSE;
+	}
+	}
+}
+
+int CImageEditorWnd::HitTestObjects(Gdiplus::PointF p)
+{
+	float tol = (float)(S(6) / m_zoom);
+	for (int i = (int)m_objs.size() - 1; i >= 0; i--)
+	{
+		if (i == m_textEditIndex)
+			continue;
+		if (HitObj(m_objs[i], p, tol))
+			return i;
+	}
+	return -1;
+}
+
+void CImageEditorWnd::GetHandles(const Obj &o, std::vector<Gdiplus::PointF> &h)
+{
+	h.clear();
+	if (o.tool == T_LINE || o.tool == T_ARROW)
+	{
+		if (o.pts.size() >= 2)
+		{
+			h.push_back(o.pts[0]);
+			h.push_back(o.pts[1]);
+		}
+		return;
+	}
+	Gdiplus::RectF r = ObjBounds(o);
+	float l = r.X, t = r.Y, rr = r.X + r.Width, b = r.Y + r.Height;
+	float cx = (l + rr) / 2, cy = (t + b) / 2;
+	h.push_back(Gdiplus::PointF(l, t));
+	h.push_back(Gdiplus::PointF(cx, t));
+	h.push_back(Gdiplus::PointF(rr, t));
+	h.push_back(Gdiplus::PointF(rr, cy));
+	h.push_back(Gdiplus::PointF(rr, b));
+	h.push_back(Gdiplus::PointF(cx, b));
+	h.push_back(Gdiplus::PointF(l, b));
+	h.push_back(Gdiplus::PointF(l, cy));
+}
+
+int CImageEditorWnd::HitTestHandle(CPoint client)
+{
+	if (m_sel < 0 || m_sel >= (int)m_objs.size())
+		return -1;
+	std::vector<Gdiplus::PointF> hs;
+	GetHandles(m_objs[m_sel], hs);
+	float r = (float)S(8);
+	bool line = m_objs[m_sel].tool == T_LINE || m_objs[m_sel].tool == T_ARROW;
+	for (size_t i = 0; i < hs.size(); i++)
+	{
+		Gdiplus::PointF s = ImageToScreenF(hs[i]);
+		if (fabs(s.X - client.x) <= r && fabs(s.Y - client.y) <= r)
+			return line ? 10 + (int)i : (int)i;
+	}
+	return -1;
+}
+
+void CImageEditorWnd::MoveObj(Obj &o, float dx, float dy)
+{
+	for (size_t i = 0; i < o.pts.size(); i++)
+	{
+		o.pts[i].X += dx;
+		o.pts[i].Y += dy;
+	}
+}
+
+void CImageEditorWnd::ResizeObj(Obj &o, const Obj &orig, int handle, Gdiplus::PointF p, bool keepRatio)
+{
+	if (handle >= 10)
+	{
+		o = orig;
+		size_t idx = (size_t)(handle - 10);
+		if (idx < o.pts.size() && o.pts.size() >= 2)
+		{
+			if (keepRatio)
+				p = Constrain(o.pts[1 - idx], p, o.tool);
+			o.pts[idx] = p;
+		}
+		return;
+	}
+
+	Gdiplus::RectF b = ObjBounds(orig);
+	float l = b.X, t = b.Y, r = b.X + b.Width, bt = b.Y + b.Height;
+	switch (handle)
+	{
+	case 0: l = p.X; t = p.Y; break;
+	case 1: t = p.Y; break;
+	case 2: r = p.X; t = p.Y; break;
+	case 3: r = p.X; break;
+	case 4: r = p.X; bt = p.Y; break;
+	case 5: bt = p.Y; break;
+	case 6: l = p.X; bt = p.Y; break;
+	case 7: l = p.X; break;
+	}
+	if (r - l < 4) { if (handle == 0 || handle == 6 || handle == 7) l = r - 4; else r = l + 4; }
+	if (bt - t < 4) { if (handle == 0 || handle == 1 || handle == 2) t = bt - 4; else bt = t + 4; }
+
+	bool corner = handle == 0 || handle == 2 || handle == 4 || handle == 6;
+	if ((keepRatio || orig.tool == T_TEXT) && corner && b.Width > 0 && b.Height > 0)
+	{
+		float sx = (r - l) / b.Width, sy = (bt - t) / b.Height;
+		float s = EdMaxF(sx, sy);
+		float nw = b.Width * s, nh = b.Height * s;
+		if (handle == 0) { l = r - nw; t = bt - nh; }
+		if (handle == 2) { r = l + nw; t = bt - nh; }
+		if (handle == 4) { r = l + nw; bt = t + nh; }
+		if (handle == 6) { l = r - nw; bt = t + nh; }
+	}
+
+	o = orig;
+	if (orig.tool == T_TEXT)
+	{
+		float scale = b.Height > 0 ? (bt - t) / b.Height : 1;
+		o.width = EdMaxF(6.0f, orig.width * scale);
+		o.pts[0] = Gdiplus::PointF(l, t);
+		return;
+	}
+
+	float sx = b.Width > 0.001f ? (r - l) / b.Width : 1;
+	float sy = b.Height > 0.001f ? (bt - t) / b.Height : 1;
+	for (size_t i = 0; i < o.pts.size(); i++)
+	{
+		o.pts[i].X = l + (orig.pts[i].X - b.X) * sx;
+		o.pts[i].Y = t + (orig.pts[i].Y - b.Y) * sy;
+	}
+}
+
+void CImageEditorWnd::DrawObj(Gdiplus::Graphics &g, const Obj &o, bool preview)
+{
+	if (o.pts.empty())
 		return;
 
-	float w = op.width;
+	Gdiplus::Color color((Gdiplus::ARGB)o.color);
+	float w = o.width;
 	g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 
-	switch (op.tool)
+	switch (o.tool)
 	{
 	case T_PEN:
 	case T_MARKER:
 	{
-		Gdiplus::Color c = op.color;
-		if (op.tool == T_MARKER)
+		Gdiplus::Color c = color;
+		if (o.tool == T_MARKER)
 		{
-			c = Gdiplus::Color(110, op.color.GetR(), op.color.GetG(), op.color.GetB());
+			c = Gdiplus::Color(110, color.GetR(), color.GetG(), color.GetB());
 			w = w * 3 + 6;
 		}
-		if (op.pts.size() == 1)
+		if (o.pts.size() == 1)
 		{
 			Gdiplus::SolidBrush b(c);
-			g.FillEllipse(&b, op.pts[0].X - w / 2, op.pts[0].Y - w / 2, w, w);
+			g.FillEllipse(&b, o.pts[0].X - w / 2, o.pts[0].Y - w / 2, w, w);
 		}
 		else
 		{
@@ -514,48 +737,48 @@ void CImageEditorWnd::DrawOp(Gdiplus::Graphics &g, const Op &op, bool preview)
 			pen.SetStartCap(Gdiplus::LineCapRound);
 			pen.SetEndCap(Gdiplus::LineCapRound);
 			pen.SetLineJoin(Gdiplus::LineJoinRound);
-			g.DrawLines(&pen, &op.pts[0], (INT)op.pts.size());
+			g.DrawLines(&pen, &o.pts[0], (INT)o.pts.size());
 		}
 		break;
 	}
 	case T_LINE:
 	case T_ARROW:
 	{
-		if (op.pts.size() < 2)
+		if (o.pts.size() < 2)
 			break;
-		Gdiplus::Pen pen(op.color, w);
+		Gdiplus::Pen pen(color, w);
 		pen.SetStartCap(Gdiplus::LineCapRound);
 		pen.SetEndCap(Gdiplus::LineCapRound);
-		if (op.tool == T_ARROW)
+		if (o.tool == T_ARROW)
 		{
 			float k = w < 3 ? 5.0f : (w < 6 ? 3.5f : (w < 12 ? 2.8f : 2.2f));
 			Gdiplus::AdjustableArrowCap cap(k, k, TRUE);
 			pen.SetCustomEndCap(&cap);
-			g.DrawLine(&pen, op.pts[0], op.pts[1]);
+			g.DrawLine(&pen, o.pts[0], o.pts[1]);
 		}
 		else
 		{
-			g.DrawLine(&pen, op.pts[0], op.pts[1]);
+			g.DrawLine(&pen, o.pts[0], o.pts[1]);
 		}
 		break;
 	}
 	case T_RECT:
 	case T_ELLIPSE:
 	{
-		if (op.pts.size() < 2)
+		if (o.pts.size() < 2)
 			break;
-		Gdiplus::RectF r = NormRect(op.pts[0], op.pts[1]);
-		if (op.fill)
+		Gdiplus::RectF r = NormRect(o.pts[0], o.pts[1]);
+		if (o.fill)
 		{
-			Gdiplus::SolidBrush b(op.color);
-			if (op.tool == T_RECT) g.FillRectangle(&b, r);
+			Gdiplus::SolidBrush b(color);
+			if (o.tool == T_RECT) g.FillRectangle(&b, r);
 			else g.FillEllipse(&b, r);
 		}
 		else
 		{
-			Gdiplus::Pen pen(op.color, w);
+			Gdiplus::Pen pen(color, w);
 			pen.SetLineJoin(Gdiplus::LineJoinMiter);
-			if (op.tool == T_RECT) g.DrawRectangle(&pen, r);
+			if (o.tool == T_RECT) g.DrawRectangle(&pen, r);
 			else g.DrawEllipse(&pen, r);
 		}
 		break;
@@ -563,30 +786,52 @@ void CImageEditorWnd::DrawOp(Gdiplus::Graphics &g, const Op &op, bool preview)
 	case T_TEXT:
 	{
 		Gdiplus::Font font(L"Segoe UI", w, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-		Gdiplus::SolidBrush b(op.color);
+		Gdiplus::SolidBrush b(color);
 		g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-		g.DrawString(op.text, -1, &font, op.pts[0], &b);
+		g.DrawString(o.text, -1, &font, o.pts[0], &b);
 		break;
 	}
 	case T_BLUR:
+	{
+		if (o.pts.size() < 2)
+			break;
+		Gdiplus::RectF r = NormRect(o.pts[0], o.pts[1]);
+		int iw = (int)ImgW(), ih = (int)ImgH();
+		int x = EdMax(0, (int)r.X);
+		int y = EdMax(0, (int)r.Y);
+		int x2 = EdMin(iw, (int)(r.X + r.Width + 0.5f));
+		int y2 = EdMin(ih, (int)(r.Y + r.Height + 0.5f));
+		int bw = x2 - x, bh = y2 - y;
+		if (bw >= 2 && bh >= 2)
+		{
+			int block = EdMax(6, (int)(o.width * 2.5f));
+			int sw = EdMax(1, bw / block), sh = EdMax(1, bh / block);
+			Gdiplus::Bitmap tiny(sw, sh, PixelFormat32bppARGB);
+			{
+				Gdiplus::Graphics gs(&tiny);
+				gs.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBilinear);
+				gs.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+				gs.DrawImage(m_base.get(), Gdiplus::Rect(0, 0, sw, sh), x, y, bw, bh, Gdiplus::UnitPixel);
+			}
+			Gdiplus::GraphicsState st = g.Save();
+			g.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+			g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+			g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+			g.DrawImage(&tiny, Gdiplus::RectF((Gdiplus::REAL)x, (Gdiplus::REAL)y, (Gdiplus::REAL)bw, (Gdiplus::REAL)bh), 0, 0, (Gdiplus::REAL)sw, (Gdiplus::REAL)sh, Gdiplus::UnitPixel);
+			g.Restore(st);
+		}
+		break;
+	}
 	case T_CROP:
 	{
-		if (!preview || op.pts.size() < 2)
+		if (!preview || o.pts.size() < 2)
 			break;
-		Gdiplus::RectF r = NormRect(op.pts[0], op.pts[1]);
+		Gdiplus::RectF r = NormRect(o.pts[0], o.pts[1]);
 		float px = (float)(1.0 / m_zoom);
-		if (op.tool == T_CROP)
-		{
-			Gdiplus::Region rgn(Gdiplus::RectF(0, 0, (Gdiplus::REAL)m_img->GetWidth(), (Gdiplus::REAL)m_img->GetHeight()));
-			rgn.Exclude(r);
-			Gdiplus::SolidBrush dim(Gdiplus::Color(150, 0, 0, 0));
-			g.FillRegion(&dim, &rgn);
-		}
-		else
-		{
-			Gdiplus::SolidBrush tint(Gdiplus::Color(60, 255, 255, 255));
-			g.FillRectangle(&tint, r);
-		}
+		Gdiplus::Region rgn(Gdiplus::RectF(0, 0, (Gdiplus::REAL)ImgW(), (Gdiplus::REAL)ImgH()));
+		rgn.Exclude(r);
+		Gdiplus::SolidBrush dim(Gdiplus::Color(150, 0, 0, 0));
+		g.FillRegion(&dim, &rgn);
 		Gdiplus::Pen black(Gdiplus::Color(255, 0, 0, 0), 2 * px);
 		Gdiplus::Pen white(Gdiplus::Color(255, 255, 255, 255), px);
 		white.SetDashStyle(Gdiplus::DashStyleDash);
@@ -597,86 +842,106 @@ void CImageEditorWnd::DrawOp(Gdiplus::Graphics &g, const Op &op, bool preview)
 	}
 }
 
+Gdiplus::Bitmap *CImageEditorWnd::Flatten()
+{
+	UINT w = ImgW(), h = ImgH();
+	Gdiplus::Bitmap *out = new Gdiplus::Bitmap(w, h, PixelFormat32bppARGB);
+	Gdiplus::Graphics g(out);
+	g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+	g.DrawImage(m_base.get(), Gdiplus::Rect(0, 0, w, h), 0, 0, w, h, Gdiplus::UnitPixel);
+	g.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+	for (size_t i = 0; i < m_objs.size(); i++)
+		DrawObj(g, m_objs[i], false);
+	return out;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Undo / changes
+
 void CImageEditorWnd::PushUndo()
 {
-	Gdiplus::Bitmap *copy = m_img->Clone(0, 0, (INT)m_img->GetWidth(), (INT)m_img->GetHeight(), PixelFormat32bppARGB);
-	if (copy)
-	{
-		m_undo.push_back(copy);
-		if (m_undo.size() > 40)
-		{
-			delete m_undo.front();
-			m_undo.erase(m_undo.begin());
-		}
-	}
-	for (size_t i = 0; i < m_redo.size(); i++) delete m_redo[i];
+	State s;
+	s.base = m_base;
+	s.objs = m_objs;
+	m_undo.push_back(s);
+	if (m_undo.size() > 80)
+		m_undo.erase(m_undo.begin());
 	m_redo.clear();
 }
 
-void CImageEditorWnd::Commit(Op &op)
+void CImageEditorWnd::Changed()
 {
-	if (op.tool == T_CROP)
-	{
-		if (op.pts.size() >= 2)
-			Crop(NormRect(op.pts[0], op.pts[1]));
-		return;
-	}
-
-	if (op.tool == T_BLUR)
-	{
-		if (op.pts.size() < 2)
-			return;
-		Gdiplus::RectF r = NormRect(op.pts[0], op.pts[1]);
-		if (r.Width < 2 || r.Height < 2)
-			return;
-		PushUndo();
-		Pixelate(r, EdMax(6, (int)(op.width * 2.5)));
-	}
-	else
-	{
-		if ((op.tool == T_LINE || op.tool == T_ARROW || op.tool == T_RECT || op.tool == T_ELLIPSE) && op.pts.size() < 2)
-			return;
-		PushUndo();
-		Gdiplus::Graphics g(m_img);
-		DrawOp(g, op, false);
-	}
-
 	m_modified = true;
 	m_copiedSinceChange = false;
-	InvalidateCache();
 	Invalidate(FALSE);
 	UpdateTitle();
 }
 
-void CImageEditorWnd::Pixelate(Gdiplus::RectF r, int block)
+void CImageEditorWnd::Undo()
 {
-	int iw = (int)m_img->GetWidth(), ih = (int)m_img->GetHeight();
-	int x = EdMax(0, (int)r.X);
-	int y = EdMax(0, (int)r.Y);
-	int x2 = EdMin(iw, (int)(r.X + r.Width + 0.5f));
-	int y2 = EdMin(ih, (int)(r.Y + r.Height + 0.5f));
-	int w = x2 - x, h = y2 - y;
-	if (w < 2 || h < 2)
+	TextBoxCancel();
+	if (m_undo.empty())
 		return;
-
-	int sw = EdMax(1, w / block), sh = EdMax(1, h / block);
-	Gdiplus::Bitmap tiny(sw, sh, PixelFormat32bppARGB);
+	State cur;
+	cur.base = m_base;
+	cur.objs = m_objs;
+	m_redo.push_back(cur);
+	CSize before(ImgW(), ImgH());
+	bool baseChanged = m_undo.back().base != m_base;
+	m_base = m_undo.back().base;
+	m_objs = m_undo.back().objs;
+	m_undo.pop_back();
+	m_sel = -1;
+	if (baseChanged)
 	{
-		Gdiplus::Graphics gs(&tiny);
-		gs.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBilinear);
-		gs.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-		gs.DrawImage(m_img, Gdiplus::Rect(0, 0, sw, sh), x, y, w, h, Gdiplus::UnitPixel);
+		InvalidateCache();
+		if (before != CSize(ImgW(), ImgH()))
+			FitToWindow();
 	}
-	Gdiplus::Graphics g(m_img);
-	g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
-	g.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-	g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-	g.DrawImage(&tiny, Gdiplus::Rect(x, y, w, h), 0, 0, sw, sh, Gdiplus::UnitPixel);
+	Changed();
+}
+
+void CImageEditorWnd::Redo()
+{
+	TextBoxCancel();
+	if (m_redo.empty())
+		return;
+	State cur;
+	cur.base = m_base;
+	cur.objs = m_objs;
+	m_undo.push_back(cur);
+	CSize before(ImgW(), ImgH());
+	bool baseChanged = m_redo.back().base != m_base;
+	m_base = m_redo.back().base;
+	m_objs = m_redo.back().objs;
+	m_redo.pop_back();
+	m_sel = -1;
+	if (baseChanged)
+	{
+		InvalidateCache();
+		if (before != CSize(ImgW(), ImgH()))
+			FitToWindow();
+	}
+	Changed();
+}
+
+void CImageEditorWnd::Rotate()
+{
+	TextBoxCommit();
+	PushUndo();
+	Gdiplus::Bitmap *flat = Flatten();
+	flat->RotateFlip(Gdiplus::Rotate90FlipNone);
+	m_base.reset(flat);
+	m_objs.clear();
+	m_sel = -1;
+	InvalidateCache();
+	FitToWindow();
+	Changed();
 }
 
 void CImageEditorWnd::Crop(Gdiplus::RectF r)
 {
-	int iw = (int)m_img->GetWidth(), ih = (int)m_img->GetHeight();
+	int iw = (int)ImgW(), ih = (int)ImgH();
 	int x = EdMax(0, (int)r.X);
 	int y = EdMax(0, (int)r.Y);
 	int x2 = EdMin(iw, (int)(r.X + r.Width + 0.5f));
@@ -692,78 +957,33 @@ void CImageEditorWnd::Crop(Gdiplus::RectF r)
 		g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
 		g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
 		g.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-		g.DrawImage(m_img, Gdiplus::Rect(0, 0, w, h), x, y, w, h, Gdiplus::UnitPixel);
+		g.DrawImage(m_base.get(), Gdiplus::Rect(0, 0, w, h), x, y, w, h, Gdiplus::UnitPixel);
 	}
-	delete m_img;
-	m_img = n;
-	m_modified = true;
-	m_copiedSinceChange = false;
-	SetTool(T_PEN);
-	FitToWindow();
-	UpdateTitle();
-}
-
-void CImageEditorWnd::Undo()
-{
-	TextBoxCancel();
-	if (m_undo.empty())
-		return;
-	CSize before(m_img->GetWidth(), m_img->GetHeight());
-	m_redo.push_back(m_img);
-	m_img = m_undo.back();
-	m_undo.pop_back();
-	m_modified = true;
-	m_copiedSinceChange = false;
-	if (before != CSize(m_img->GetWidth(), m_img->GetHeight()))
-		FitToWindow();
+	m_base.reset(n);
+	for (size_t i = 0; i < m_objs.size(); i++)
+		MoveObj(m_objs[i], (float)-x, (float)-y);
+	m_sel = -1;
+	m_tool = T_SELECT;
 	InvalidateCache();
-	Invalidate(FALSE);
-	UpdateTitle();
-}
-
-void CImageEditorWnd::Redo()
-{
-	TextBoxCancel();
-	if (m_redo.empty())
-		return;
-	CSize before(m_img->GetWidth(), m_img->GetHeight());
-	m_undo.push_back(m_img);
-	m_img = m_redo.back();
-	m_redo.pop_back();
-	m_modified = true;
-	m_copiedSinceChange = false;
-	if (before != CSize(m_img->GetWidth(), m_img->GetHeight()))
-		FitToWindow();
-	InvalidateCache();
-	Invalidate(FALSE);
-	UpdateTitle();
-}
-
-void CImageEditorWnd::Rotate()
-{
-	TextBoxCommit();
-	PushUndo();
-	m_img->RotateFlip(Gdiplus::Rotate90FlipNone);
-	m_modified = true;
-	m_copiedSinceChange = false;
 	FitToWindow();
-	UpdateTitle();
+	Changed();
 }
 
 void CImageEditorWnd::CopyNow()
 {
 	TextBoxCommit();
-	if (CopyBitmapToClipboard(m_hWnd, m_img))
+	Gdiplus::Bitmap *flat = Flatten();
+	bool ok = CopyBitmapToClipboard(m_hWnd, flat);
+	delete flat;
+	if (ok)
 	{
 		m_copiedSinceChange = true;
-		m_toast = L"Copiado para a área de transferência ✓";
+		Toast(L"Copiado para a área de transferência ✓");
 	}
 	else
 	{
-		m_toast = L"Não foi possível copiar — tente de novo";
+		Toast(L"Não foi possível copiar — tente de novo");
 	}
-	SetTimer(ED_TIMER_TOAST, 1800, NULL);
-	Invalidate(FALSE);
 }
 
 void CImageEditorWnd::SaveAs()
@@ -781,6 +1001,7 @@ void CImageEditorWnd::SaveAs()
 	if (ext == L"jpg" || ext == L"jpeg") mime = L"image/jpeg";
 	else if (ext == L"bmp") mime = L"image/bmp";
 
+	Gdiplus::Bitmap *flat = Flatten();
 	CLSID clsid;
 	bool ok = false;
 	if (GetImageEncoderClsid(mime, &clsid))
@@ -794,24 +1015,26 @@ void CImageEditorWnd::SaveAs()
 			ep.Parameter[0].Type = EncoderParameterValueTypeLong;
 			ep.Parameter[0].NumberOfValues = 1;
 			ep.Parameter[0].Value = &quality;
-			ok = m_img->Save(path, &clsid, &ep) == Gdiplus::Ok;
+			ok = flat->Save(path, &clsid, &ep) == Gdiplus::Ok;
 		}
 		else
 		{
-			ok = m_img->Save(path, &clsid, NULL) == Gdiplus::Ok;
+			ok = flat->Save(path, &clsid, NULL) == Gdiplus::Ok;
 		}
 	}
-
-	m_toast = ok ? L"Imagem salva ✓" : L"Não foi possível salvar a imagem";
-	SetTimer(ED_TIMER_TOAST, 1800, NULL);
-	Invalidate(FALSE);
+	delete flat;
+	Toast(ok ? L"Imagem salva ✓" : L"Não foi possível salvar a imagem");
 }
 
 void CImageEditorWnd::CloseEditor(bool copyIfModified)
 {
 	TextBoxCommit();
 	if (copyIfModified && m_modified && !m_copiedSinceChange)
-		CopyBitmapToClipboard(m_hWnd, m_img);
+	{
+		Gdiplus::Bitmap *flat = Flatten();
+		CopyBitmapToClipboard(m_hWnd, flat);
+		delete flat;
+	}
 	DestroyWindow();
 }
 
@@ -819,6 +1042,8 @@ void CImageEditorWnd::SetTool(int t)
 {
 	TextBoxCommit();
 	m_tool = t;
+	if (t != T_SELECT)
+		m_sel = -1;
 	Invalidate(FALSE);
 }
 
@@ -828,7 +1053,41 @@ void CImageEditorWnd::ChangeWidth(int delta)
 	m_width += delta * step;
 	if (m_width < 1) m_width = 1;
 	if (m_width > 60) m_width = 60;
+
+	if (m_sel >= 0 && m_sel < (int)m_objs.size())
+	{
+		PushUndo();
+		Obj &o = m_objs[m_sel];
+		if (o.tool == T_TEXT)
+			o.width = EdMaxF(6.0f, o.width + delta * 4.0f);
+		else
+			o.width = (float)m_width;
+		Changed();
+	}
 	Invalidate(FALSE);
+}
+
+void CImageEditorWnd::ApplyColorToSelection()
+{
+	if (m_sel >= 0 && m_sel < (int)m_objs.size())
+	{
+		PushUndo();
+		m_objs[m_sel].color = m_color.GetValue();
+		Changed();
+	}
+	if (m_textBox.m_hWnd)
+		m_textBox.Invalidate();
+}
+
+void CImageEditorWnd::DeleteSelection()
+{
+	if (m_sel >= 0 && m_sel < (int)m_objs.size())
+	{
+		PushUndo();
+		m_objs.erase(m_objs.begin() + m_sel);
+		m_sel = -1;
+		Changed();
+	}
 }
 
 void CImageEditorWnd::ClickButton(const Btn &b)
@@ -838,7 +1097,7 @@ void CImageEditorWnd::ClickButton(const Btn &b)
 	case K_TOOL: SetTool(b.value); break;
 	case K_COLOR:
 		m_color = Gdiplus::Color((Gdiplus::ARGB)g_palette[b.value]);
-		if (m_textBox.m_hWnd) m_textBox.Invalidate();
+		ApplyColorToSelection();
 		Invalidate(FALSE);
 		break;
 	case K_CUSTOMCOLOR:
@@ -848,14 +1107,24 @@ void CImageEditorWnd::ClickButton(const Btn &b)
 		{
 			COLORREF c = dlg.GetColor();
 			m_color = Gdiplus::Color(255, GetRValue(c), GetGValue(c), GetBValue(c));
-			if (m_textBox.m_hWnd) m_textBox.Invalidate();
+			ApplyColorToSelection();
 		}
 		Invalidate(FALSE);
 		break;
 	}
 	case K_THINNER: ChangeWidth(-1); break;
 	case K_THICKER: ChangeWidth(+1); break;
-	case K_FILL: m_fill = !m_fill; Invalidate(FALSE); break;
+	case K_FILL:
+		m_fill = !m_fill;
+		if (m_sel >= 0 && m_sel < (int)m_objs.size() && (m_objs[m_sel].tool == T_RECT || m_objs[m_sel].tool == T_ELLIPSE))
+		{
+			PushUndo();
+			m_objs[m_sel].fill = m_fill;
+			Changed();
+		}
+		Invalidate(FALSE);
+		break;
+	case K_DELETE: DeleteSelection(); break;
 	case K_UNDO: Undo(); break;
 	case K_REDO: Redo(); break;
 	case K_ROTATE: Rotate(); break;
@@ -863,19 +1132,43 @@ void CImageEditorWnd::ClickButton(const Btn &b)
 	case K_FIT: FitToWindow(); break;
 	case K_DISCARD: DestroyWindow(); break;      // window is gone after this
 	case K_COPY:
+	{
 		TextBoxCommit();
-		CopyBitmapToClipboard(m_hWnd, m_img);
+		Gdiplus::Bitmap *flat = Flatten();
+		CopyBitmapToClipboard(m_hWnd, flat);
+		delete flat;
 		DestroyWindow();                         // window is gone after this
 		break;
 	}
+	}
 }
 
-void CImageEditorWnd::BeginText(CPoint client)
+////////////////////////////////////////////////////////////////////////////////
+// Text
+
+void CImageEditorWnd::BeginText(CPoint client, int editIndex)
 {
 	TextBoxCommit();
 
-	m_textPos = ScreenToImage(client);
-	float px = (float)(TextPixelSize() * m_zoom);
+	m_textEditIndex = editIndex;
+	float fontPx = TextPixelSize();
+	CString initial;
+	if (editIndex >= 0 && editIndex < (int)m_objs.size())
+	{
+		const Obj &o = m_objs[editIndex];
+		fontPx = o.width;
+		initial = o.text;
+		m_textPos = o.pts[0];
+		m_color = Gdiplus::Color((Gdiplus::ARGB)o.color);
+		Gdiplus::PointF s = ImageToScreenF(o.pts[0]);
+		client = CPoint((int)s.X, (int)s.Y);
+	}
+	else
+	{
+		m_textPos = ScreenToImage(client);
+	}
+
+	float px = (float)(fontPx * m_zoom);
 	if (px < 8) px = 8;
 
 	m_textFont.DeleteObject();
@@ -897,7 +1190,13 @@ void CImageEditorWnd::BeginText(CPoint client)
 	m_textBox.m_pEditor = this;
 	m_textBox.SetFont(&m_textFont);
 	m_textBox.SetMargins(0, 0);
+	if (!initial.IsEmpty())
+	{
+		m_textBox.SetWindowText(initial);
+		m_textBox.SetSel(0, -1);
+	}
 	m_textBox.SetFocus();
+	Invalidate(FALSE);
 }
 
 void CImageEditorWnd::TextBoxCommit()
@@ -910,22 +1209,48 @@ void CImageEditorWnd::TextBoxCommit()
 	m_textBox.DestroyWindow();
 	SetFocus();
 
+	int editIndex = m_textEditIndex;
+	m_textEditIndex = -1;
+
 	CString trimmed = t;
 	trimmed.Trim();
+
+	if (editIndex >= 0 && editIndex < (int)m_objs.size())
+	{
+		if (trimmed.IsEmpty())
+		{
+			PushUndo();
+			m_objs.erase(m_objs.begin() + editIndex);
+			m_sel = -1;
+		}
+		else if (t != m_objs[editIndex].text || m_objs[editIndex].color != m_color.GetValue())
+		{
+			PushUndo();
+			m_objs[editIndex].text = t;
+			m_objs[editIndex].color = m_color.GetValue();
+			m_sel = editIndex;
+		}
+		Changed();
+		return;
+	}
+
 	if (trimmed.IsEmpty())
 	{
 		Invalidate(FALSE);
 		return;
 	}
 
-	Op op;
-	op.tool = T_TEXT;
-	op.color = m_color;
-	op.width = TextPixelSize();
-	op.fill = false;
-	op.pts.push_back(m_textPos);
-	op.text = t;
-	Commit(op);
+	Obj o;
+	o.tool = T_TEXT;
+	o.color = m_color.GetValue();
+	o.width = TextPixelSize();
+	o.fill = false;
+	o.pts.push_back(m_textPos);
+	o.text = t;
+	PushUndo();
+	m_objs.push_back(o);
+	m_sel = (int)m_objs.size() - 1;
+	Changed();
 }
 
 void CImageEditorWnd::TextBoxCancel()
@@ -933,6 +1258,7 @@ void CImageEditorWnd::TextBoxCancel()
 	if (m_textBox.m_hWnd)
 	{
 		m_textBox.DestroyWindow();
+		m_textEditIndex = -1;
 		SetFocus();
 		Invalidate(FALSE);
 	}
@@ -961,6 +1287,9 @@ HBRUSH CImageEditorWnd::OnCtlColor(CDC *pDC, CWnd *pWnd, UINT nCtlColor)
 	}
 	return CWnd::OnCtlColor(pDC, pWnd, nCtlColor);
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// Painting
 
 void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 {
@@ -993,7 +1322,7 @@ void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 		{
 			Gdiplus::Pen sel(selected ? Gdiplus::Color(255, 255, 255, 255) : Gdiplus::Color(255, 150, 150, 155), (Gdiplus::REAL)S(2));
 			Gdiplus::RectF outer = r;
-			outer.Inflate(-1, -1);
+			outer.Inflate(-1.0f, -1.0f);
 			g.DrawEllipse(&sel, outer);
 		}
 		if (b.kind == K_CUSTOMCOLOR)
@@ -1009,7 +1338,8 @@ void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 		return;
 	}
 
-	bool active = (b.kind == K_TOOL && b.value == m_tool) || (b.kind == K_FILL && m_fill);
+	bool selFill = m_sel >= 0 && m_sel < (int)m_objs.size() && m_objs[m_sel].fill;
+	bool active = (b.kind == K_TOOL && b.value == m_tool) || (b.kind == K_FILL && (m_sel >= 0 ? selFill : m_fill));
 	Gdiplus::Color bg(255, 47, 49, 54);
 	Gdiplus::Color fg(255, 232, 232, 235);
 	if (b.kind == K_COPY)
@@ -1019,7 +1349,7 @@ void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 	}
 	else if (active)
 	{
-		bg = Gdiplus::Color(255, 59, 130, 246);
+		bg = Gdiplus::Color(255, 124, 58, 237);
 		fg = Gdiplus::Color(255, 255, 255, 255);
 	}
 	else if (hover)
@@ -1029,7 +1359,7 @@ void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 	if (pressed)
 		bg = Gdiplus::Color(255, (BYTE)EdMax(0, bg.GetR() - 20), (BYTE)EdMax(0, bg.GetG() - 20), (BYTE)EdMax(0, bg.GetB() - 20));
 
-	bool disabled = (b.kind == K_UNDO && m_undo.empty()) || (b.kind == K_REDO && m_redo.empty());
+	bool disabled = (b.kind == K_UNDO && m_undo.empty()) || (b.kind == K_REDO && m_redo.empty()) || (b.kind == K_DELETE && m_sel < 0);
 	if (disabled)
 		fg = Gdiplus::Color(255, 110, 110, 115);
 
@@ -1045,7 +1375,7 @@ void CImageEditorWnd::DrawButton(Gdiplus::Graphics &g, const Btn &b, int index)
 	sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 	sf.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
 
-	if (b.kind == K_TOOL)
+	if (b.kind == K_TOOL || b.kind == K_DELETE)
 	{
 		Gdiplus::RectF lr = r;
 		lr.X += S(10);
@@ -1088,7 +1418,7 @@ void CImageEditorWnd::OnPaint()
 	mem.FillSolidRect(client, RGB(30, 31, 34));
 	mem.FillSolidRect(canvas, RGB(43, 45, 49));
 
-	UINT iw = m_img->GetWidth(), ih = m_img->GetHeight();
+	UINT iw = ImgW(), ih = ImgH();
 	int ox = canvas.left + (int)floor(m_offX + 0.5);
 	int oy = canvas.top + (int)floor(m_offY + 0.5);
 
@@ -1120,7 +1450,6 @@ void CImageEditorWnd::OnPaint()
 			g.FillRectangle(checker, imgRect);
 			delete checker;
 
-			// draw only the visible part of the picture
 			Gdiplus::PointF a = ScreenToImage(canvas.TopLeft());
 			Gdiplus::PointF b = ScreenToImage(canvas.BottomRight());
 			int sx = EdMax(0, (int)floor(a.X)), sy = EdMax(0, (int)floor(a.Y));
@@ -1131,32 +1460,62 @@ void CImageEditorWnd::OnPaint()
 				g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
 				Gdiplus::RectF dst((Gdiplus::REAL)(canvas.left + m_offX + sx * m_zoom), (Gdiplus::REAL)(canvas.top + m_offY + sy * m_zoom),
 					(Gdiplus::REAL)((ex - sx) * m_zoom), (Gdiplus::REAL)((ey - sy) * m_zoom));
-				g.DrawImage(m_img, dst, (Gdiplus::REAL)sx, (Gdiplus::REAL)sy, (Gdiplus::REAL)(ex - sx), (Gdiplus::REAL)(ey - sy), Gdiplus::UnitPixel);
+				g.DrawImage(m_base.get(), dst, (Gdiplus::REAL)sx, (Gdiplus::REAL)sy, (Gdiplus::REAL)(ex - sx), (Gdiplus::REAL)(ey - sy), Gdiplus::UnitPixel);
 			}
 			g.ResetClip();
 			g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
+			g.SetInterpolationMode(Gdiplus::InterpolationModeDefault);
 		}
 
-		// current stroke / shape preview
-		if (m_drawing)
+		// objects (in image coordinates)
 		{
+			Gdiplus::GraphicsState st = g.Save();
 			g.SetClip(clip);
 			g.TranslateTransform((Gdiplus::REAL)(canvas.left + m_offX), (Gdiplus::REAL)(canvas.top + m_offY));
 			g.ScaleTransform((Gdiplus::REAL)m_zoom, (Gdiplus::REAL)m_zoom);
-			if (m_cur.tool == T_BLUR || m_cur.tool == T_CROP)
+			Gdiplus::Rect imgClip(0, 0, iw, ih);
+			g.SetClip(imgClip, Gdiplus::CombineModeIntersect);
+			for (size_t i = 0; i < m_objs.size(); i++)
 			{
-				Gdiplus::Rect imgClip(0, 0, iw, ih);
-				g.SetClip(imgClip, Gdiplus::CombineModeIntersect);
+				if ((int)i == m_textEditIndex)
+					continue;
+				DrawObj(g, m_objs[i], false);
 			}
-			DrawOp(g, m_cur, true);
-			g.ResetTransform();
-			g.ResetClip();
+			if (m_drag == D_DRAW)
+				DrawObj(g, m_cur, true);
+			g.Restore(st);
 		}
 
 		g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+
+		// selection box and handles (screen coordinates)
+		if (m_sel >= 0 && m_sel < (int)m_objs.size() && m_sel != m_textEditIndex)
+		{
+			const Obj &o = m_objs[m_sel];
+			Gdiplus::Pen dash(Gdiplus::Color(255, 167, 139, 250), 1.5f);
+			dash.SetDashStyle(Gdiplus::DashStyleDash);
+			if (!(o.tool == T_LINE || o.tool == T_ARROW))
+			{
+				Gdiplus::RectF b = ObjBounds(o);
+				Gdiplus::PointF p1 = ImageToScreenF(Gdiplus::PointF(b.X, b.Y));
+				Gdiplus::PointF p2 = ImageToScreenF(Gdiplus::PointF(b.X + b.Width, b.Y + b.Height));
+				g.DrawRectangle(&dash, p1.X, p1.Y, p2.X - p1.X, p2.Y - p1.Y);
+			}
+			std::vector<Gdiplus::PointF> hs;
+			GetHandles(o, hs);
+			float hsz = (float)S(5);
+			Gdiplus::SolidBrush white(Gdiplus::Color(255, 255, 255, 255));
+			Gdiplus::Pen ring(Gdiplus::Color(255, 124, 58, 237), 2.0f);
+			for (size_t i = 0; i < hs.size(); i++)
+			{
+				Gdiplus::PointF s = ImageToScreenF(hs[i]);
+				g.FillRectangle(&white, s.X - hsz, s.Y - hsz, hsz * 2, hsz * 2);
+				g.DrawRectangle(&ring, s.X - hsz, s.Y - hsz, hsz * 2, hsz * 2);
+			}
+		}
+
 		g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
 
-		// bars
 		Gdiplus::SolidBrush bar(Gdiplus::Color(255, 32, 33, 36));
 		g.FillRectangle(&bar, 0, 0, client.Width(), canvas.top);
 		g.FillRectangle(&bar, 0, canvas.top, canvas.left, client.Height() - canvas.top);
@@ -1166,9 +1525,8 @@ void CImageEditorWnd::OnPaint()
 		g.DrawLine(&line, 0, canvas.top - 1, client.Width(), canvas.top - 1);
 		g.DrawLine(&line, canvas.left - 1, canvas.top, canvas.left - 1, client.Height());
 
-		// logo-ish title on the top left
 		{
-			Gdiplus::Font f(L"Segoe UI", (Gdiplus::REAL)S(14), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+			Gdiplus::Font f(L"Segoe UI", (Gdiplus::REAL)S(15), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 			Gdiplus::SolidBrush t(Gdiplus::Color(255, 232, 232, 235));
 			Gdiplus::StringFormat sf;
 			sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
@@ -1178,14 +1536,15 @@ void CImageEditorWnd::OnPaint()
 		for (size_t i = 0; i < m_buttons.size(); i++)
 			DrawButton(g, m_buttons[i], (int)i);
 
-		// width label between - and +
 		for (size_t i = 0; i < m_buttons.size(); i++)
 		{
 			if (m_buttons[i].kind == K_THINNER)
 			{
 				CRect wr(m_buttons[i].rc.right, m_buttons[i].rc.top, m_buttons[i].rc.right + S(64), m_buttons[i].rc.bottom);
 				CString txt;
-				if (m_tool == T_TEXT)
+				if (m_sel >= 0 && m_sel < (int)m_objs.size())
+					txt.Format(L"%d px", (int)m_objs[m_sel].width);
+				else if (m_tool == T_TEXT)
 					txt.Format(L"%d px", (int)TextPixelSize());
 				else
 					txt.Format(L"%d px", m_width);
@@ -1194,7 +1553,6 @@ void CImageEditorWnd::OnPaint()
 				Gdiplus::StringFormat sf;
 				sf.SetAlignment(Gdiplus::StringAlignmentCenter);
 				sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-				// small preview dot of the current size and color
 				float d = (float)EdMin(m_width, 18) * 0.8f + 2;
 				Gdiplus::SolidBrush dot(m_color);
 				g.FillEllipse(&dot, (Gdiplus::REAL)(wr.left + S(6)), (Gdiplus::REAL)(wr.CenterPoint().y - d / 2), d, d);
@@ -1204,10 +1562,9 @@ void CImageEditorWnd::OnPaint()
 			}
 		}
 
-		// status bar
 		{
 			CString s;
-			s.Format(L"%u × %u px   ·   Zoom %d%%   ·   Enter: copiar e fechar   ·   Esc: fechar (copia se editou)   ·   Ctrl+Z: desfazer   ·   Ctrl+roda: zoom   ·   botão do meio: mover",
+			s.Format(L"%u × %u px   ·   Zoom %d%%   ·   Enter: copiar e fechar   ·   Esc: fechar (copia se editou)   ·   Ctrl+Z: desfazer   ·   Delete: apagar   ·   Ctrl+roda: zoom",
 				iw, ih, (int)(m_zoom * 100 + 0.5));
 			Gdiplus::Font f(L"Segoe UI", (Gdiplus::REAL)S(12), Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 			Gdiplus::SolidBrush t(Gdiplus::Color(255, 150, 150, 156));
@@ -1218,14 +1575,20 @@ void CImageEditorWnd::OnPaint()
 			g.DrawString(s, -1, &f, Gdiplus::RectF((Gdiplus::REAL)(canvas.left + S(10)), (Gdiplus::REAL)canvas.bottom, (Gdiplus::REAL)(canvas.Width() - S(20)), (Gdiplus::REAL)(client.bottom - canvas.bottom)), &sf, &t);
 
 			CString hint;
-			switch (m_tool)
+			if (m_sel >= 0)
+				hint = L"Arraste para mover. Puxe os quadradinhos para mudar o tamanho. Shift mantém a proporção. Duplo clique no texto para editar.";
+			else
 			{
-			case T_TEXT: hint = L"Clique na imagem e digite. Enter confirma, Shift+Enter pula linha."; break;
-			case T_CROP: hint = L"Arraste para escolher a área que vai ficar."; break;
-			case T_BLUR: hint = L"Arraste sobre o que quer esconder."; break;
-			case T_LINE: case T_ARROW: hint = L"Segure Shift para linha reta."; break;
-			case T_RECT: case T_ELLIPSE: hint = L"Segure Shift para forma perfeita."; break;
-			default: break;
+				switch (m_tool)
+				{
+				case T_SELECT: hint = L"Clique num elemento para selecionar, mover ou redimensionar."; break;
+				case T_TEXT: hint = L"Clique na imagem e digite. Enter confirma, Shift+Enter pula linha."; break;
+				case T_CROP: hint = L"Arraste para escolher a área que vai ficar."; break;
+				case T_BLUR: hint = L"Arraste sobre o que quer esconder."; break;
+				case T_LINE: case T_ARROW: hint = L"Segure Shift para linha reta."; break;
+				case T_RECT: case T_ELLIPSE: hint = L"Segure Shift para forma perfeita."; break;
+				default: break;
+				}
 			}
 			if (!hint.IsEmpty())
 			{
@@ -1234,12 +1597,11 @@ void CImageEditorWnd::OnPaint()
 				hsf.SetAlignment(Gdiplus::StringAlignmentCenter);
 				hsf.SetLineAlignment(Gdiplus::StringAlignmentNear);
 				Gdiplus::SolidBrush ht(Gdiplus::Color(255, 160, 160, 166));
-				Gdiplus::RectF hr((Gdiplus::REAL)S(8), (Gdiplus::REAL)(client.bottom - S(70)), (Gdiplus::REAL)(canvas.left - S(16)), (Gdiplus::REAL)S(64));
+				Gdiplus::RectF hr((Gdiplus::REAL)S(8), (Gdiplus::REAL)(client.bottom - S(110)), (Gdiplus::REAL)(canvas.left - S(16)), (Gdiplus::REAL)S(104));
 				g.DrawString(hint, -1, &hf, hr, &hsf, &ht);
 			}
 		}
 
-		// toast
 		if (!m_toast.IsEmpty())
 		{
 			Gdiplus::Font f(L"Segoe UI", (Gdiplus::REAL)S(14), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
@@ -1271,6 +1633,9 @@ void CImageEditorWnd::OnSize(UINT nType, int cx, int cy)
 	Invalidate(FALSE);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Mouse
+
 void CImageEditorWnd::OnLButtonDown(UINT nFlags, CPoint point)
 {
 	SetFocus();
@@ -1290,23 +1655,104 @@ void CImageEditorWnd::OnLButtonDown(UINT nFlags, CPoint point)
 	if (!canvas.PtInRect(point))
 		return;
 
-	if (m_tool == T_TEXT)
+	if (m_textBox.m_hWnd)
 	{
-		BeginText(point);
+		TextBoxCommit();
+		if (m_tool == T_TEXT)
+			return;
+	}
+
+	Gdiplus::PointF ip = ScreenToImage(point);
+	float tol = (float)(S(6) / m_zoom);
+	m_dragStartClient = point;
+	m_dragStartImg = ip;
+	m_dragMoved = false;
+
+	// work on the selected element
+	if (m_sel >= 0 && m_sel < (int)m_objs.size())
+	{
+		int h = HitTestHandle(point);
+		if (h >= 0)
+		{
+			m_preDrag.base = m_base;
+			m_preDrag.objs = m_objs;
+			m_origObj = m_objs[m_sel];
+			m_handle = h;
+			m_drag = D_RESIZE;
+			SetCapture();
+			return;
+		}
+		if (HitObj(m_objs[m_sel], ip, tol))
+		{
+			m_preDrag.base = m_base;
+			m_preDrag.objs = m_objs;
+			m_origObj = m_objs[m_sel];
+			m_drag = D_MOVE;
+			SetCapture();
+			return;
+		}
+	}
+
+	// select another element
+	int hit = HitTestObjects(ip);
+	if (m_tool == T_SELECT || (hit >= 0 && (nFlags & MK_CONTROL)))
+	{
+		m_sel = hit;
+		if (hit >= 0)
+		{
+			m_preDrag.base = m_base;
+			m_preDrag.objs = m_objs;
+			m_origObj = m_objs[hit];
+			m_drag = D_MOVE;
+			SetCapture();
+		}
+		Invalidate(FALSE);
 		return;
 	}
 
-	TextBoxCommit();
+	m_sel = -1;
 
-	m_cur = Op();
+	if (m_tool == T_TEXT)
+	{
+		BeginText(point, -1);
+		return;
+	}
+
+	m_cur = Obj();
 	m_cur.tool = m_tool;
-	m_cur.color = m_color;
+	m_cur.color = m_color.GetValue();
 	m_cur.width = (float)m_width;
 	m_cur.fill = m_fill;
-	m_cur.pts.push_back(ScreenToImage(point));
-	m_drawing = true;
+	m_cur.pts.push_back(ip);
+	m_drag = D_DRAW;
 	SetCapture();
-	InvalidateRect(canvas, FALSE);
+	Invalidate(FALSE);
+}
+
+void CImageEditorWnd::OnLButtonDblClk(UINT nFlags, CPoint point)
+{
+	if (!CanvasRect().PtInRect(point))
+	{
+		OnLButtonDown(nFlags, point);
+		return;
+	}
+
+	Gdiplus::PointF ip = ScreenToImage(point);
+	int hit = HitTestObjects(ip);
+	if (hit >= 0 && m_objs[hit].tool == T_TEXT)
+	{
+		m_sel = hit;
+		BeginText(point, hit);
+		return;
+	}
+	if (hit >= 0)
+	{
+		m_sel = hit;
+		m_tool = T_SELECT;
+		Invalidate(FALSE);
+		return;
+	}
+	OnLButtonDown(nFlags, point);
 }
 
 void CImageEditorWnd::OnLButtonUp(UINT nFlags, CPoint point)
@@ -1326,13 +1772,59 @@ void CImageEditorWnd::OnLButtonUp(UINT nFlags, CPoint point)
 		return;
 	}
 
-	if (m_drawing)
-	{
-		m_drawing = false;
+	DragMode mode = m_drag;
+	m_drag = D_NONE;
+	if (mode != D_NONE && mode != D_PAN)
 		ReleaseCapture();
-		Op op = m_cur;
-		m_cur = Op();
-		Commit(op);
+
+	if (mode == D_MOVE || mode == D_RESIZE)
+	{
+		if (m_dragMoved)
+		{
+			m_undo.push_back(m_preDrag);
+			m_redo.clear();
+			Changed();
+		}
+		m_preDrag = State();
+		Invalidate(FALSE);
+		return;
+	}
+
+	if (mode == D_DRAW)
+	{
+		Obj o = m_cur;
+		m_cur = Obj();
+		if (o.tool == T_CROP)
+		{
+			if (o.pts.size() >= 2)
+				Crop(NormRect(o.pts[0], o.pts[1]));
+			Invalidate(FALSE);
+			return;
+		}
+
+		bool valid = true;
+		if (o.tool == T_LINE || o.tool == T_ARROW)
+		{
+			valid = o.pts.size() >= 2 && DistToSegment(o.pts[0], o.pts[1], o.pts[1]) * m_zoom > 3;
+		}
+		else if (o.tool == T_RECT || o.tool == T_ELLIPSE || o.tool == T_BLUR)
+		{
+			if (o.pts.size() < 2)
+				valid = false;
+			else
+			{
+				Gdiplus::RectF r = NormRect(o.pts[0], o.pts[1]);
+				valid = r.Width * m_zoom > 3 && r.Height * m_zoom > 3;
+			}
+		}
+
+		if (valid)
+		{
+			PushUndo();
+			m_objs.push_back(o);
+			m_sel = (int)m_objs.size() - 1;
+			Changed();
+		}
 		Invalidate(FALSE);
 	}
 }
@@ -1350,19 +1842,47 @@ void CImageEditorWnd::OnMouseMove(UINT nFlags, CPoint point)
 		m_trackingLeave = true;
 	}
 
-	if (m_panning)
+	bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+
+	if (m_drag == D_PAN)
 	{
-		m_offX = m_panOffX + (point.x - m_panStart.x);
-		m_offY = m_panOffY + (point.y - m_panStart.y);
+		m_offX = m_panOffX + (point.x - m_dragStartClient.x);
+		m_offY = m_panOffY + (point.y - m_dragStartClient.y);
 		m_fitMode = false;
 		Invalidate(FALSE);
 		return;
 	}
 
-	if (m_drawing)
+	if (m_drag == D_MOVE || m_drag == D_RESIZE)
+	{
+		if (abs(point.x - m_dragStartClient.x) + abs(point.y - m_dragStartClient.y) >= 2)
+			m_dragMoved = true;
+		if (!m_dragMoved || m_sel < 0 || m_sel >= (int)m_objs.size())
+			return;
+
+		Gdiplus::PointF ip = ScreenToImage(point);
+		if (m_drag == D_MOVE)
+		{
+			float dx = ip.X - m_dragStartImg.X, dy = ip.Y - m_dragStartImg.Y;
+			if (shift)
+			{
+				if (fabs(dx) > fabs(dy)) dy = 0; else dx = 0;
+			}
+			Obj o = m_origObj;
+			MoveObj(o, dx, dy);
+			m_objs[m_sel] = o;
+		}
+		else
+		{
+			ResizeObj(m_objs[m_sel], m_origObj, m_handle, ip, shift);
+		}
+		Invalidate(FALSE);
+		return;
+	}
+
+	if (m_drag == D_DRAW)
 	{
 		Gdiplus::PointF p = ScreenToImage(point);
-		bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
 		if (m_cur.tool == T_PEN || m_cur.tool == T_MARKER)
 		{
 			Gdiplus::PointF last = m_cur.pts.back();
@@ -1413,10 +1933,10 @@ LRESULT CImageEditorWnd::OnMouseLeave(WPARAM, LPARAM)
 
 void CImageEditorWnd::OnMButtonDown(UINT nFlags, CPoint point)
 {
-	if (CanvasRect().PtInRect(point))
+	if (CanvasRect().PtInRect(point) && m_drag == D_NONE)
 	{
-		m_panning = true;
-		m_panStart = point;
+		m_drag = D_PAN;
+		m_dragStartClient = point;
 		m_panOffX = m_offX;
 		m_panOffY = m_offY;
 		SetCapture();
@@ -1425,29 +1945,28 @@ void CImageEditorWnd::OnMButtonDown(UINT nFlags, CPoint point)
 
 void CImageEditorWnd::OnMButtonUp(UINT nFlags, CPoint point)
 {
-	if (m_panning)
+	if (m_drag == D_PAN)
 	{
-		m_panning = false;
+		m_drag = D_NONE;
 		ReleaseCapture();
 	}
 }
 
 void CImageEditorWnd::OnRButtonDown(UINT nFlags, CPoint point)
 {
-	// right click cancels the shape being drawn
-	if (m_drawing)
+	if (m_drag == D_DRAW)
 	{
-		m_drawing = false;
+		m_drag = D_NONE;
 		ReleaseCapture();
-		m_cur = Op();
+		m_cur = Obj();
 		Invalidate(FALSE);
 	}
 }
 
 void CImageEditorWnd::OnCaptureChanged(CWnd *pWnd)
 {
-	if (m_panning)
-		m_panning = false;
+	if (m_drag == D_PAN)
+		m_drag = D_NONE;
 	CWnd::OnCaptureChanged(pWnd);
 }
 
@@ -1489,6 +2008,17 @@ void CImageEditorWnd::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 		case 'Y': Redo(); return;
 		case 'C': CopyNow(); return;
 		case 'S': SaveAs(); return;
+		case 'D':
+			if (m_sel >= 0 && m_sel < (int)m_objs.size())
+			{
+				PushUndo();
+				Obj o = m_objs[m_sel];
+				MoveObj(o, 12, 12);
+				m_objs.push_back(o);
+				m_sel = (int)m_objs.size() - 1;
+				Changed();
+			}
+			return;
 		case '0': case VK_NUMPAD0: SetZoom(1.0, CanvasRect().CenterPoint()); return;
 		case VK_OEM_PLUS: case VK_ADD: SetZoom(m_zoom * 1.25, CanvasRect().CenterPoint()); return;
 		case VK_OEM_MINUS: case VK_SUBTRACT: SetZoom(m_zoom / 1.25, CanvasRect().CenterPoint()); return;
@@ -1499,20 +2029,44 @@ void CImageEditorWnd::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 		switch (nChar)
 		{
 		case VK_RETURN:
-			CopyBitmapToClipboard(m_hWnd, m_img);
+		{
+			Gdiplus::Bitmap *flat = Flatten();
+			CopyBitmapToClipboard(m_hWnd, flat);
+			delete flat;
 			DestroyWindow();     // window is gone after this
 			return;
+		}
 		case VK_ESCAPE:
-			if (m_drawing)
+			if (m_drag == D_DRAW)
 			{
-				m_drawing = false;
+				m_drag = D_NONE;
 				ReleaseCapture();
-				m_cur = Op();
+				m_cur = Obj();
+				Invalidate(FALSE);
+				return;
+			}
+			if (m_sel >= 0)
+			{
+				m_sel = -1;
 				Invalidate(FALSE);
 				return;
 			}
 			CloseEditor(true);   // window is gone after this
 			return;
+		case VK_DELETE:
+		case VK_BACK:
+			DeleteSelection();
+			return;
+		case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
+			if (m_sel >= 0 && m_sel < (int)m_objs.size())
+			{
+				float d = shift ? 10.0f : 1.0f;
+				PushUndo();
+				MoveObj(m_objs[m_sel], nChar == VK_LEFT ? -d : (nChar == VK_RIGHT ? d : 0), nChar == VK_UP ? -d : (nChar == VK_DOWN ? d : 0));
+				Changed();
+			}
+			return;
+		case 'V': SetTool(T_SELECT); return;
 		case 'P': SetTool(T_PEN); return;
 		case 'M': SetTool(T_MARKER); return;
 		case 'L': SetTool(T_LINE); return;
@@ -1539,10 +2093,30 @@ BOOL CImageEditorWnd::OnSetCursor(CWnd *pWnd, UINT nHitTest, UINT message)
 		::GetCursorPos(&pt);
 		ScreenToClient(&pt);
 		LPCTSTR cur = IDC_ARROW;
-		if (m_panning)
+		if (m_drag == D_PAN || m_drag == D_MOVE)
 			cur = IDC_SIZEALL;
 		else if (CanvasRect().PtInRect(pt))
-			cur = m_tool == T_TEXT ? IDC_IBEAM : IDC_CROSS;
+		{
+			int h = HitTestHandle(pt);
+			Gdiplus::PointF ip = ScreenToImage(pt);
+			float tol = (float)(S(6) / m_zoom);
+			if (h >= 10)
+				cur = IDC_CROSS;
+			else if (h == 0 || h == 4)
+				cur = IDC_SIZENWSE;
+			else if (h == 2 || h == 6)
+				cur = IDC_SIZENESW;
+			else if (h == 1 || h == 5)
+				cur = IDC_SIZENS;
+			else if (h == 3 || h == 7)
+				cur = IDC_SIZEWE;
+			else if (m_sel >= 0 && m_sel < (int)m_objs.size() && HitObj(m_objs[m_sel], ip, tol))
+				cur = IDC_SIZEALL;
+			else if (m_tool == T_SELECT)
+				cur = HitTestObjects(ip) >= 0 ? IDC_HAND : IDC_ARROW;
+			else
+				cur = m_tool == T_TEXT ? IDC_IBEAM : IDC_CROSS;
+		}
 		else
 		{
 			for (size_t i = 0; i < m_buttons.size(); i++)
@@ -1561,8 +2135,8 @@ void CImageEditorWnd::OnClose()
 
 void CImageEditorWnd::OnGetMinMaxInfo(MINMAXINFO *lpMMI)
 {
-	lpMMI->ptMinTrackSize.x = S(1080);
-	lpMMI->ptMinTrackSize.y = S(560);
+	lpMMI->ptMinTrackSize.x = S(1100);
+	lpMMI->ptMinTrackSize.y = S(620);
 	CWnd::OnGetMinMaxInfo(lpMMI);
 }
 
