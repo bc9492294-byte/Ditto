@@ -468,6 +468,7 @@ protected:
     afx_msg void OnMenuImport();
     afx_msg void OnQuickpropertiesRemovequickpaste();
     afx_msg void OnMenuEdititem();
+    afx_msg void OnHoverPreviewCommand(UINT id);
     afx_msg void OnMenuNewclip();
     afx_msg void OnUpdateMenuEdititem(CCmdUI *pCmdUI);
     afx_msg void OnUpdateMenuNewclip(CCmdUI *pCmdUI);

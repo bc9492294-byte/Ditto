@@ -1,0 +1,63 @@
+name: Ditto+ Build
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+            $n = 900 + [int]$env:GITHUB_RUN_NUMBER
+            echo "VERSION_FILENAME=3_25_${n}_0" | Out-File -FilePath $env:GITHUB_ENV -Append
+            echo "VERSION_DOT_FILENAME=3.25.${n}.0" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore CP_Main_10.sln
+
+      - name: Build
+        run: msbuild CP_Main_10.sln /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+
+      - name: Set Versions
+        run: DittoSetup\rcedit-x64 Release64\Ditto.exe --set-file-version ${{env.VERSION_DOT_FILENAME}} --set-product-version ${{env.VERSION_DOT_FILENAME}}
+
+      - name: Installer
+        uses: Minionguyjpro/Inno-Setup-Action@v1.2.7
+        with:
+          path: DittoSetup\DittoSetup_10.iss
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: DittoPlus
+          path: |
+            DittoSetup\output\*.exe
+            Release64\Ditto.exe
+
+      - name: Publish build to the build-output branch
+        shell: bash
+        run: |
+          mkdir -p /tmp/out
+          cp DittoSetup/output/*.exe /tmp/out/DittoPlusSetup.exe
+          cd /tmp/out
+          git init -q
+          git config user.name "ditto-plus-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout -q -b build-output
+          echo "${VERSION_DOT_FILENAME}" > version.txt
+          git add -A
+          git commit -q -m "Build ${VERSION_DOT_FILENAME}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" build-output

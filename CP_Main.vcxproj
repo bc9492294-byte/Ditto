@@ -600,6 +600,8 @@
     <ClCompile Include="src\ICU_String.cpp" />
     <ClCompile Include="src\ImageFormatAggregator.cpp" />
     <ClCompile Include="src\ImageHelper.cpp" />
+    <ClCompile Include="src\HoverPreview.cpp" />
+    <ClCompile Include="src\ImageEditor.cpp" />
     <ClCompile Include="src\ImageViewer.cpp" />
     <ClCompile Include="src\MagneticWnd.cpp" />
     <ClCompile Include="src\MainFrm.cpp" />
@@ -867,6 +869,8 @@
     <ClInclude Include="src\ICU_String.h" />
     <ClInclude Include="src\ImageFormatAggregator.h" />
     <ClInclude Include="src\ImageHelper.h" />
+    <ClInclude Include="src\HoverPreview.h" />
+    <ClInclude Include="src\ImageEditor.h" />
     <ClInclude Include="src\ImageViewer.h" />
     <ClInclude Include="src\MagneticWnd.h" />
     <ClInclude Include="src\MainFrm.h" />

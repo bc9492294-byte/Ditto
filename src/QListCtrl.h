@@ -14,6 +14,7 @@
 #include "Accels.h"
 #include "GdiImageDrawer.h"
 #include "DPI.h"
+#include "HoverPreview.h"
 
 #define NM_SEARCH_ENTER_PRESSED		WM_USER+0x100
 #define NM_RIGHT					WM_USER+0x101
@@ -163,6 +164,9 @@ public:
 	void OnDpiChanged();
 	
 	void LoadCopyOrCutToClipboard();
+	void UpdateHoverPreview(CPoint point);
+	void HideHoverPreview();
+	CHoverPreviewWnd *m_pHoverPreview;
 
 protected:
 	BOOL GetClipData(int nItem, CClipFormat &Clip);

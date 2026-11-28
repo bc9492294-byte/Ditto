@@ -190,6 +190,8 @@
     <ClCompile Include="src\ImageFormatAggregator.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\HoverPreview.cpp" />
+    <ClCompile Include="src\ImageEditor.cpp" />
     <ClCompile Include="src\ImageHelper.cpp">
       <Filter>src</Filter>
     </ClCompile>

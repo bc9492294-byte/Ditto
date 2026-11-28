@@ -206,6 +206,7 @@ CQListCtrl::CQListCtrl()
 	m_windowDpi = NULL;
 	m_SmallFont = NULL;
 	m_pToolTip = NULL;
+	m_pHoverPreview = NULL;
 	m_pFormatter = NULL;
 	m_allSelected = false;
 	m_rowHeight = 50;
@@ -217,6 +218,14 @@ CQListCtrl::CQListCtrl()
 
 CQListCtrl::~CQListCtrl()
 {
+	if (m_pHoverPreview != NULL)
+	{
+		if (::IsWindow(m_pHoverPreview->m_hWnd))
+			m_pHoverPreview->DestroyWindow();
+		delete m_pHoverPreview;
+		m_pHoverPreview = NULL;
+	}
+
 	if (m_pchTip != NULL)
 		delete m_pchTip;
 
@@ -1410,6 +1419,11 @@ BOOL CQListCtrl::PreTranslateMessage(MSG* pMsg)
 			return TRUE;
 		break; // end case WM_KEYDOWN
 	case WM_MOUSEWHEEL:
+		if ((GET_KEYSTATE_WPARAM(pMsg->wParam) & MK_CONTROL) && m_pHoverPreview != NULL && m_pHoverPreview->IsShowing())
+		{
+			m_pHoverPreview->ChangeSize(GET_WHEEL_DELTA_WPARAM(pMsg->wParam) > 0 ? 5 : -5);
+			return TRUE;
+		}
 		// Will be handled by default, but ensure scrollbar updates after
 		{
 			BOOL result = CListCtrl::PreTranslateMessage(pMsg);
@@ -2141,7 +2155,52 @@ void CQListCtrl::OnMouseMove(UINT nFlags, CPoint point)
 		}
 	}
 
+	UpdateHoverPreview(point);
+
 	CListCtrl::OnMouseMove(nFlags, point);
+}
+
+void CQListCtrl::UpdateHoverPreview(CPoint point)
+{
+	if (CHoverPreviewSettings::Enabled() == FALSE)
+	{
+		HideHoverPreview();
+		return;
+	}
+
+	CWnd *top = GetTopLevelParent();
+	if (top == NULL || ::IsWindowVisible(top->m_hWnd) == FALSE)
+		return;
+
+	UINT flags = 0;
+	int item = HitTest(point, &flags);
+	if (item < 0)
+	{
+		HideHoverPreview();
+		return;
+	}
+
+	if (m_pHoverPreview == NULL)
+	{
+		m_pHoverPreview = new CHoverPreviewWnd();
+		if (!m_pHoverPreview->CreatePreview())
+		{
+			delete m_pHoverPreview;
+			m_pHoverPreview = NULL;
+			return;
+		}
+	}
+
+	CRect rcItem;
+	GetItemRect(item, rcItem, LVIR_BOUNDS);
+	ClientToScreen(rcItem);
+	m_pHoverPreview->Request((int)GetItemData(item), item, rcItem, this);
+}
+
+void CQListCtrl::HideHoverPreview()
+{
+	if (m_pHoverPreview != NULL && ::IsWindow(m_pHoverPreview->m_hWnd))
+		m_pHoverPreview->HidePreview();
 }
 
 bool CQListCtrl::MouseInScrollBarArea(CRect crWindow, CPoint point)
@@ -2255,6 +2314,7 @@ void CQListCtrl::DoToolTipSearch()
 
 void CQListCtrl::HideToolTip()
 {
+	HideHoverPreview();
 	if (VALID_TOOLTIP)
 	{
 		m_pToolTip->Hide();

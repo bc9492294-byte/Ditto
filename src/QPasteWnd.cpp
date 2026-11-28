@@ -23,6 +23,7 @@
 #include "Path.h"
 #include "ProcessPaste.h"
 #include "QPasteWnd.h"
+#include "HoverPreview.h"
 #include "SendMail.h"
 #include <algorithm>
 #include <signal.h>
@@ -218,6 +219,7 @@ BEGIN_MESSAGE_MAP(CQPasteWnd, CWndEx)
 	ON_COMMAND(ID_MENU_IMPORT, OnMenuImport)
 	ON_COMMAND(ID_QUICKPROPERTIES_REMOVEQUICKPASTE, OnQuickpropertiesRemovequickpaste)
 	ON_COMMAND(ID_MENU_EDITITEM, OnMenuEdititem)
+	ON_COMMAND_RANGE(ID_HP_FIRST, ID_HP_LAST, OnHoverPreviewCommand)
 	ON_COMMAND(ID_MENU_NEWCLIP, OnMenuNewclip)
 	ON_UPDATE_COMMAND_UI(ID_MENU_EDITITEM, OnUpdateMenuEdititem)
 	ON_UPDATE_COMMAND_UI(ID_MENU_NEWCLIP, OnUpdateMenuNewclip)
@@ -1738,6 +1740,15 @@ void CQPasteWnd::ShowRightClickMenu()
 			cmSubMenu->CheckMenuItem(ID_MENU_SHOWSTARREDCLIPS, MF_CHECKED);
 		}
 
+		{
+			bool canEditImage = false;
+			if (m_lstHeader.GetSelectedCount() == 1)
+			{
+				canEditImage = ClipHasEditableImage((int)m_lstHeader.GetItemData(m_lstHeader.GetCaret()));
+			}
+			CHoverPreviewSettings::AppendToMenu(cmSubMenu, canEditImage);
+		}
+
 		cmSubMenu->TrackPopupMenu(TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pp.x, pp.y, this, NULL);
 	}
 }
@@ -2745,6 +2756,25 @@ void CQPasteWnd::OnMenuQuickoptionsShowclipsthatareingroupsinmainlist()
 void CQPasteWnd::OnMenuEdititem()
 {
 	this->DoAction(ActionEnums::EDITCLIP);
+}
+
+void CQPasteWnd::OnHoverPreviewCommand(UINT id)
+{
+	if (id == ID_HP_EDIT_IMAGE)
+	{
+		if (m_lstHeader.GetSelectedCount() > 0)
+		{
+			int clipId = (int)m_lstHeader.GetItemData(m_lstHeader.GetCaret());
+			m_lstHeader.HideHoverPreview();
+			OpenImageEditorForClip(clipId);
+		}
+		return;
+	}
+
+	if (CHoverPreviewSettings::HandleCommand(id))
+	{
+		m_lstHeader.HideHoverPreview();
+	}
 }
 
 void CQPasteWnd::OnMenuNewclip()
@@ -3983,6 +4013,14 @@ bool CQPasteWnd::DoActionEditClip()
 
 	CClipIDs IDs;
 	m_lstHeader.GetSelectionItemData(IDs);
+
+	// Ditto+: pictures open in the image editor
+	if (IDs.GetCount() == 1 && (GetKeyState(VK_SHIFT) & 0x8000) == 0 && ClipHasEditableImage(IDs[0]))
+	{
+		m_lstHeader.HideHoverPreview();
+		if (OpenImageEditorForClip(IDs[0]))
+			return true;
+	}
 
 	bool textOnly = false;
 	if (GetKeyState(VK_SHIFT) & 0x8000)
