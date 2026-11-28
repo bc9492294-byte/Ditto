@@ -6,6 +6,7 @@
 #include "HoverPreview.h"
 #include "Options.h"
 #include <dwmapi.h>
+#include <shlobj.h>
 #include <math.h>
 
 #pragma comment(lib, "dwmapi.lib")
@@ -77,6 +78,11 @@ static float DistToSegment(Gdiplus::PointF p, Gdiplus::PointF a, Gdiplus::PointF
 	return sqrtf(cx * cx + cy * cy);
 }
 
+static CString EdFontName()
+{
+	return OrbiaCfg::GetS(_T("Orbia_ImgFont"), _T("Segoe UI"));
+}
+
 static Gdiplus::RectF MeasureText(const CString &text, float px)
 {
 	static Gdiplus::Bitmap *s_measureBmp = NULL;
@@ -84,7 +90,7 @@ static Gdiplus::RectF MeasureText(const CString &text, float px)
 		s_measureBmp = new Gdiplus::Bitmap(4, 4, PixelFormat32bppARGB);
 	Gdiplus::Graphics g(s_measureBmp);
 	g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-	Gdiplus::Font font(L"Segoe UI", px, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+	Gdiplus::Font font(EdFontName(), px, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 	Gdiplus::RectF r;
 	CString t = text.IsEmpty() ? CString(L" ") : text;
 	g.MeasureString(t, -1, &font, Gdiplus::PointF(0, 0), &r);
@@ -180,7 +186,7 @@ bool CImageEditorWnd::Open(Gdiplus::Bitmap *bmp, const CString &title)
 		return false;
 	}
 
-	w->ShowWindow(SW_SHOW);
+	w->ShowWindow(OrbiaCfg::GetL(_T("Orbia_ImgMax"), 0) ? SW_SHOWMAXIMIZED : SW_SHOW);
 	w->FitToWindow();
 	w->UpdateWindow();
 	::SetForegroundWindow(w->m_hWnd);
@@ -785,10 +791,28 @@ void CImageEditorWnd::DrawObj(Gdiplus::Graphics &g, const Obj &o, bool preview)
 	}
 	case T_TEXT:
 	{
-		Gdiplus::Font font(L"Segoe UI", w, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+		CString fontName = EdFontName();
+		Gdiplus::Font font(fontName, w, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 		Gdiplus::SolidBrush b(color);
-		g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-		g.DrawString(o.text, -1, &font, o.pts[0], &b);
+		if (OrbiaCfg::GetL(_T("Orbia_ImgOutline"), 0))
+		{
+			// text with a contrasting outline, readable on any background
+			Gdiplus::FontFamily ff;
+			font.GetFamily(&ff);
+			Gdiplus::GraphicsPath path;
+			Gdiplus::StringFormat sf(Gdiplus::StringFormat::GenericDefault());
+			path.AddString(o.text, -1, &ff, Gdiplus::FontStyleBold, w, o.pts[0], &sf);
+			int lum = (color.GetR() * 299 + color.GetG() * 587 + color.GetB() * 114) / 1000;
+			Gdiplus::Pen outline(lum > 140 ? Gdiplus::Color(255, 0, 0, 0) : Gdiplus::Color(255, 255, 255, 255), EdMaxF(2.0f, w / 7));
+			outline.SetLineJoin(Gdiplus::LineJoinRound);
+			g.DrawPath(&outline, &path);
+			g.FillPath(&b, &path);
+		}
+		else
+		{
+			g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+			g.DrawString(o.text, -1, &font, o.pts[0], &b);
+		}
 		break;
 	}
 	case T_BLUR:
@@ -969,11 +993,27 @@ void CImageEditorWnd::Crop(Gdiplus::RectF r)
 	Changed();
 }
 
+static void EdAutoSave(Gdiplus::Bitmap *flat)
+{
+	if (!OrbiaCfg::GetL(_T("Orbia_ImgAutoSave"), 0) || flat == NULL)
+		return;
+	CString folder = OrbiaCfg::ImageFolder();
+	::SHCreateDirectoryEx(NULL, folder, NULL);
+	SYSTEMTIME st;
+	::GetLocalTime(&st);
+	CString path;
+	path.Format(L"%s\\Orbia %04d-%02d-%02d %02d.%02d.%02d.png", (LPCTSTR)folder, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+	CLSID clsid;
+	if (GetImageEncoderClsid(L"image/png", &clsid))
+		flat->Save(path, &clsid, NULL);
+}
+
 void CImageEditorWnd::CopyNow()
 {
 	TextBoxCommit();
 	Gdiplus::Bitmap *flat = Flatten();
 	bool ok = CopyBitmapToClipboard(m_hWnd, flat);
+	EdAutoSave(flat);
 	delete flat;
 	if (ok)
 	{
@@ -1029,10 +1069,11 @@ void CImageEditorWnd::SaveAs()
 void CImageEditorWnd::CloseEditor(bool copyIfModified)
 {
 	TextBoxCommit();
-	if (copyIfModified && m_modified && !m_copiedSinceChange)
+	if (copyIfModified && m_modified && !m_copiedSinceChange && OrbiaCfg::GetL(_T("Orbia_ImgAutoCopy"), 1))
 	{
 		Gdiplus::Bitmap *flat = Flatten();
 		CopyBitmapToClipboard(m_hWnd, flat);
+		EdAutoSave(flat);
 		delete flat;
 	}
 	DestroyWindow();
@@ -1136,6 +1177,7 @@ void CImageEditorWnd::ClickButton(const Btn &b)
 		TextBoxCommit();
 		Gdiplus::Bitmap *flat = Flatten();
 		CopyBitmapToClipboard(m_hWnd, flat);
+		EdAutoSave(flat);
 		delete flat;
 		DestroyWindow();                         // window is gone after this
 		break;
@@ -1177,7 +1219,7 @@ void CImageEditorWnd::BeginText(CPoint client, int editIndex)
 	lf.lfHeight = -(int)px;
 	lf.lfWeight = FW_BOLD;
 	lf.lfQuality = CLEARTYPE_QUALITY;
-	wcscpy_s(lf.lfFaceName, L"Segoe UI");
+	wcscpy_s(lf.lfFaceName, EdFontName().Left(31));
 	m_textFont.CreateFontIndirect(&lf);
 
 	CRect canvas = CanvasRect();
@@ -2032,6 +2074,7 @@ void CImageEditorWnd::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 		{
 			Gdiplus::Bitmap *flat = Flatten();
 			CopyBitmapToClipboard(m_hWnd, flat);
+			EdAutoSave(flat);
 			delete flat;
 			DestroyWindow();     // window is gone after this
 			return;

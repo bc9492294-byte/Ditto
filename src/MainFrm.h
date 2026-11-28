@@ -100,6 +100,7 @@ public:
 protected:
     //{{AFX_MSG(CMainFrame)
     afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
+    afx_msg void OnOrbiaSettings();
     afx_msg void OnFirstOption();
     afx_msg void OnFirstExit();
     afx_msg void OnChangeCbChain(HWND hWndRemove, HWND hWndAfter);

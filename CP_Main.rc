@@ -423,6 +423,8 @@ IDR_MENU MENU
 BEGIN
     POPUP "First"
     BEGIN
+        MENUITEM "Configurações do Orbia (prévia, editores, histórico)...", 41036
+        MENUITEM SEPARATOR
         MENUITEM "Show Quick Paste",            ID_FIRST_SHOWQUICKPASTE
         MENUITEM "Options",                     ID_FIRST_OPTION
         MENUITEM SEPARATOR

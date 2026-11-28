@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "CP_Main.h"
 #include "MainFrm.h"
+#include "HoverPreview.h"
 #include "afxole.h"
 #include "Misc.h"
 #include "CopyProperties.h"
@@ -34,6 +35,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	//{{AFX_MSG_MAP(CMainFrame)
 	ON_WM_CREATE()
 	ON_COMMAND(ID_FIRST_OPTION, OnFirstOption)
+	ON_COMMAND(41036, OnOrbiaSettings)
 	ON_COMMAND(ID_FIRST_EXIT, OnFirstExit)
 	ON_WM_TIMER()
 	ON_COMMAND(ID_FIRST_SHOWQUICKPASTE, OnFirstShowquickpaste)
@@ -1602,4 +1604,10 @@ void CMainFrame::OnSetFocus(CWnd* pOldWnd)
 	//int nRet = MessageBox(_T("focused"), _T("Orbia"), MB_YESNO | MB_TOPMOST);
 
 	// TODO: Add your message handler code here
+}
+
+
+void CMainFrame::OnOrbiaSettings()
+{
+	CHoverPreviewSettings::OpenSettingsWindow();
 }

@@ -185,15 +185,33 @@ protected:
 	void Load();
 	void Save();
 	void UpdateEnables();
-	HWND Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id);
+	void ShowTab(int tab);
+	HWND Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id, int tab = -1);
+	HWND Title(LPCTSTR text, int x, int y, int tab);
 	int S(int v);
 	CFont m_font;
 	CFont m_bold;
+	CFont m_big;
+	int m_tab;
+	std::vector<std::pair<HWND, int> > m_tabControls;
 	afx_msg void OnClose();
 	afx_msg HBRUSH OnCtlColor(CDC *pDC, CWnd *pWnd, UINT nCtlColor);
 	afx_msg BOOL OnEraseBkgnd(CDC *pDC);
 	DECLARE_MESSAGE_MAP()
 };
+
+// Orbia settings stored in the registry (shared with the editors)
+namespace OrbiaCfg
+{
+	long GetL(LPCTSTR name, long def);
+	void SetL(LPCTSTR name, long v);
+	CString GetS(LPCTSTR name, LPCTSTR def);
+	void SetS(LPCTSTR name, LPCTSTR v);
+	CString DefaultImageFolder();
+	CString DefaultVideoFolder();
+	CString ImageFolder();
+	CString VideoFolder();
+}
 
 // Opens the image editor for a clip (image clip or copied image file).
 // Returns false if the clip has no image.

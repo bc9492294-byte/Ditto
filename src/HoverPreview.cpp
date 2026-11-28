@@ -7,6 +7,8 @@
 #include "VideoEditor.h"
 #include "Options.h"
 #include "Clip.h"
+#include "MainFrm.h"
+#include <shlobj.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 // strmif.h (pulled in by mfplay.h) clashes with std::byte; force the Windows one
@@ -101,7 +103,7 @@ void CHoverPreviewSettings::OpenSettingsWindow() { CHoverPreviewSettingsWnd::Sho
 
 void CHoverPreviewSettings::FillSettingsMenu(CMenu &menu)
 {
-	menu.AppendMenu(MF_STRING, ID_HP_OPEN_SETTINGS, L"Configurações da prévia (tamanho em pixels, posição…)");
+	menu.AppendMenu(MF_STRING, ID_HP_OPEN_SETTINGS, L"Configurações do Orbia (prévia, editores, histórico)…");
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (Enabled() ? MF_CHECKED : 0), ID_HP_TOGGLE_ENABLED, L"Mostrar prévia ao passar o mouse");
 	menu.AppendMenu(MF_SEPARATOR);
@@ -148,6 +150,7 @@ void CHoverPreviewSettings::AppendToMenu(CMenu *pMenu, bool editEnabled)
 
 	pMenu->InsertMenu(0, MF_BYPOSITION | MF_SEPARATOR);
 	pMenu->InsertMenu(0, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)sub.Detach(), L"Pré-visualização (imagens e vídeos)");
+	pMenu->InsertMenu(0, MF_BYPOSITION | MF_STRING, ID_HP_OPEN_SETTINGS, L"Configurações do Orbia…");
 	pMenu->InsertMenu(0, MF_BYPOSITION | MF_STRING | (editEnabled ? 0 : MF_GRAYED), ID_HP_EDIT_IMAGE, L"Editar imagem / vídeo");
 }
 
@@ -894,47 +897,78 @@ void CHoverPreviewWnd::Reposition()
 	if (m_pList == NULL || m_hWnd == NULL)
 		return;
 
-	CRect work = WorkAreaFor(m_anchorRow);
+	// Always use the monitor where the mouse is.
+	CPoint cur;
+	::GetCursorPos(&cur);
+	CRect work;
+	{
+		MONITORINFO mi;
+		mi.cbSize = sizeof(mi);
+		if (::GetMonitorInfo(::MonitorFromPoint(cur, MONITOR_DEFAULTTONEAREST), &mi))
+			work = mi.rcWork;
+		else
+			work = WorkAreaFor(m_anchorRow);
+	}
+
+	long posMode = CHoverPreviewSettings::Position();
+	if (posMode == 3)
+	{
+		CPoint fp(CHoverPreviewSettings::FixedX(), CHoverPreviewSettings::FixedY());
+		MONITORINFO mi;
+		mi.cbSize = sizeof(mi);
+		if (::GetMonitorInfo(::MonitorFromPoint(fp, MONITOR_DEFAULTTONEAREST), &mi))
+			work = mi.rcWork;
+	}
+
 	long pct = CHoverPreviewSettings::SizePercent();
 	int footer = FooterHeight();
 	int border = 1;
+	int gap = Scale(12);
 
 	int maxW, maxH;
 	if (CHoverPreviewSettings::SizeMode() == 1)
 	{
-		maxW = HpMin((int)CHoverPreviewSettings::SizeWidth(), work.Width()) - 2 * border;
-		maxH = HpMin((int)CHoverPreviewSettings::SizeHeight(), work.Height()) - 2 * border - footer;
+		maxW = HpMin((int)CHoverPreviewSettings::SizeWidth(), work.Width());
+		maxH = HpMin((int)CHoverPreviewSettings::SizeHeight(), work.Height());
 	}
 	else
 	{
-		maxW = work.Width() * pct / 100 - 2 * border;
-		maxH = work.Height() * pct / 100 - 2 * border - footer;
+		maxW = work.Width() * pct / 100;
+		maxH = work.Height() * pct / 100;
 	}
-	maxW = HpMax(160, maxW);
-	maxH = HpMax(120, maxH);
 
 	CSize cs = ContentSize();
 	if (cs.cx <= 0) cs.cx = 1;
 	if (cs.cy <= 0) cs.cy = 1;
+	int minW = footer > 0 ? Scale(260) : Scale(120);
 
-	double sc = HpMinD((double)maxW / cs.cx, (double)maxH / cs.cy);
-	if (!CHoverPreviewSettings::Upscale())
-		sc = HpMinD(sc, 1.0);
-	else
-		sc = HpMinD(sc, 6.0);
-
-	int cw = HpMax(1, (int)(cs.cx * sc + 0.5));
-	int ch = HpMax(1, (int)(cs.cy * sc + 0.5));
-	int W = HpMax(cw + 2 * border, footer > 0 ? Scale(260) : 0);
-	int H = ch + 2 * border + footer;
+	// fits the content into an outer box of boxW x boxH (window size)
+	int W = 0, H = 0;
+	auto fit = [&](int boxW, int boxH)
+	{
+		int innerW = HpMax(80, boxW - 2 * border);
+		int innerH = HpMax(60, boxH - 2 * border - footer);
+		double sc = HpMinD((double)innerW / cs.cx, (double)innerH / cs.cy);
+		if (!CHoverPreviewSettings::Upscale())
+			sc = HpMinD(sc, 1.0);
+		else
+			sc = HpMinD(sc, 6.0);
+		int cw = HpMax(1, (int)(cs.cx * sc + 0.5));
+		int ch = HpMax(1, (int)(cs.cy * sc + 0.5));
+		W = HpMin(HpMax(cw + 2 * border, minW), boxW);
+		H = ch + 2 * border + footer;
+	};
+	fit(maxW, maxH);
 
 	CRect owner = m_anchorRow;
 	CWnd *top = CWnd::FromHandle(::GetAncestor(m_pList->m_hWnd, GA_ROOT));
 	if (top)
 		top->GetWindowRect(owner);
+	CRect ownerOnMon;
+	if (!ownerOnMon.IntersectRect(owner, work))
+		ownerOnMon = CRect(cur.x, cur.y, cur.x, cur.y);
 
-	int x, y;
-	long posMode = CHoverPreviewSettings::Position();
+	int x = work.left, y = work.top;
 	if (posMode == 2)
 	{
 		x = work.left + (work.Width() - W) / 2;
@@ -944,30 +978,52 @@ void CHoverPreviewWnd::Reposition()
 	{
 		x = CHoverPreviewSettings::FixedX();
 		y = CHoverPreviewSettings::FixedY();
-		CRect at(x, y, x + W, y + H);
-		work = WorkAreaFor(at);
 	}
 	else if (posMode == 1)
 	{
-		CPoint pt;
-		::GetCursorPos(&pt);
-		x = pt.x + Scale(24);
+		x = cur.x + Scale(24);
 		if (x + W > work.right)
-			x = pt.x - Scale(24) - W;
-		y = pt.y - H / 2;
+			x = cur.x - Scale(24) - W;
+		y = cur.y - H / 2;
 	}
 	else
 	{
-		int spaceR = work.right - owner.right;
-		int spaceL = owner.left - work.left;
+		int spaceR = work.right - ownerOnMon.right;
+		int spaceL = ownerOnMon.left - work.left;
 		if (spaceR >= W)
-			x = owner.right;
+			x = ownerOnMon.right;
 		else if (spaceL >= W)
-			x = owner.left - W;
-		else if (spaceR >= spaceL)
-			x = work.right - W;
+			x = ownerOnMon.left - W;
+		else if (HpMax(spaceR, spaceL) >= minW)
+		{
+			// not enough room: shrink the preview to the bigger free side of this monitor
+			if (spaceR >= spaceL)
+			{
+				fit(spaceR, maxH);
+				x = ownerOnMon.right;
+			}
+			else
+			{
+				fit(spaceL, maxH);
+				x = ownerOnMon.left - W;
+			}
+		}
 		else
-			x = work.left;
+		{
+			// the list fills the screen: use the half away from the mouse
+			int roomR = work.right - cur.x - gap;
+			int roomL = cur.x - work.left - gap;
+			if (roomR >= roomL)
+			{
+				fit(HpMin(roomR, maxW), maxH);
+				x = cur.x + gap;
+			}
+			else
+			{
+				fit(HpMin(roomL, maxW), maxH);
+				x = cur.x - gap - W;
+			}
+		}
 		y = (m_anchorRow.top + m_anchorRow.bottom) / 2 - H / 2;
 	}
 
@@ -976,8 +1032,28 @@ void CHoverPreviewWnd::Reposition()
 	if (y + H > work.bottom) y = work.bottom - H;
 	if (y < work.top) y = work.top;
 
+	// never cover the mouse (it would hide the list row being hovered)
+	CRect me(x, y, x + W, y + H);
+	if (posMode != 3 && me.PtInRect(cur))
+	{
+		int roomR = work.right - cur.x - gap;
+		int roomL = cur.x - work.left - gap;
+		if (roomR >= roomL)
+		{
+			fit(HpMin(roomR, maxW), maxH);
+			x = cur.x + gap;
+		}
+		else
+		{
+			fit(HpMin(roomL, maxW), maxH);
+			x = cur.x - gap - W;
+		}
+		y = cur.y - H / 2;
+		if (y + H > work.bottom) y = work.bottom - H;
+		if (y < work.top) y = work.top;
+	}
+
 	SetWindowPos(&wndTopMost, x, y, W, H, SWP_NOACTIVATE);
-	HpLog(_T("Reposition x=%d y=%d W=%d H=%d work=%d,%d,%d,%d owner=%d,%d,%d,%d"), x, y, W, H, work.left, work.top, work.right, work.bottom, owner.left, owner.top, owner.right, owner.bottom);
 	LayoutVideo();
 }
 
@@ -1459,15 +1535,59 @@ BOOL CHoverPreviewWnd::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 
 
 ////////////////////////////////////////////////////////////////////////////////
-// Settings window
+// Orbia settings helpers
+
+namespace OrbiaCfg
+{
+	long GetL(LPCTSTR name, long def) { return CGetSetOptions::GetProfileLong(name, def); }
+	void SetL(LPCTSTR name, long v) { CGetSetOptions::SetProfileLong(name, v); }
+	CString GetS(LPCTSTR name, LPCTSTR def) { return CGetSetOptions::GetProfileString(name, def); }
+	void SetS(LPCTSTR name, LPCTSTR v) { CGetSetOptions::SetProfileString(name, v); }
+
+	static CString KnownFolder(REFKNOWNFOLDERID id)
+	{
+		PWSTR p = NULL;
+		CString s;
+		if (SUCCEEDED(::SHGetKnownFolderPath(id, 0, NULL, &p)))
+		{
+			s = p;
+			::CoTaskMemFree(p);
+		}
+		return s;
+	}
+	CString DefaultImageFolder() { return KnownFolder(FOLDERID_Pictures) + L"\\Orbia"; }
+	CString DefaultVideoFolder() { return KnownFolder(FOLDERID_Videos) + L"\\Orbia"; }
+	CString ImageFolder()
+	{
+		CString f = GetS(_T("Orbia_ImgFolder"), _T(""));
+		return f.IsEmpty() ? DefaultImageFolder() : f;
+	}
+	CString VideoFolder()
+	{
+		CString f = GetS(_T("Orbia_VidFolder"), _T(""));
+		return f.IsEmpty() ? DefaultVideoFolder() : f;
+	}
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Settings window (Orbia settings: preview, image editor, video editor, general)
 
 enum
 {
+	IDS_TAB0 = 90, IDS_TAB1, IDS_TAB2, IDS_TAB3,
 	IDS_ENABLED = 100, IDS_MODE_PCT, IDS_PCT, IDS_MODE_PX, IDS_W, IDS_H, IDS_UPSCALE, IDS_POS, IDS_X, IDS_Y,
-	IDS_DELAY, IDS_FOOTER, IDS_VIDEO, IDS_SOUND, IDS_SAVE, IDS_CANCEL, IDS_APPLY, IDS_HERE
+	IDS_DELAY, IDS_FOOTER, IDS_VIDEO, IDS_SOUND, IDS_SAVE, IDS_CANCEL, IDS_APPLY, IDS_HERE,
+	IDS_IMG_TOOL = 140, IDS_IMG_WIDTH, IDS_IMG_COLOR, IDS_IMG_FONT, IDS_IMG_OUTLINE, IDS_IMG_AUTOCOPY, IDS_IMG_AUTOSAVE,
+	IDS_IMG_FOLDER, IDS_IMG_BROWSE, IDS_IMG_MAX,
+	IDS_VID_FOLDER = 170, IDS_VID_BROWSE, IDS_VID_QUALITY, IDS_VID_AUTOPLAY, IDS_VID_MUTED, IDS_VID_MAX, IDS_VID_COPY,
+	IDS_GEN_UNLIMITED = 200, IDS_GEN_LIMIT, IDS_GEN_EXPIRE, IDS_GEN_DAYS, IDS_GEN_OLDOPTIONS
 };
 
+static const WCHAR *g_toolChoices[] = { L"Selecionar / mover", L"Caneta", L"Marca-texto", L"Linha", L"Seta", L"Retângulo", L"Elipse", L"Texto", L"Borrar" };
+static const WCHAR *g_fontChoices[] = { L"Segoe UI", L"Arial", L"Impact", L"Verdana", L"Tahoma", L"Calibri", L"Consolas", L"Comic Sans MS", L"Georgia" };
+
 static CHoverPreviewSettingsWnd *g_settingsWnd = NULL;
+static DWORD g_pickedColor = 0xFFEF4444;
 
 BEGIN_MESSAGE_MAP(CHoverPreviewSettingsWnd, CWnd)
 	ON_WM_CLOSE()
@@ -1477,6 +1597,7 @@ END_MESSAGE_MAP()
 
 CHoverPreviewSettingsWnd::CHoverPreviewSettingsWnd()
 {
+	m_tab = 0;
 }
 
 void CHoverPreviewSettingsWnd::ShowWindowSingleton()
@@ -1489,6 +1610,15 @@ void CHoverPreviewSettingsWnd::ShowWindowSingleton()
 	}
 
 	CHoverPreviewSettingsWnd *w = new CHoverPreviewSettingsWnd();
+	CString cls = AfxRegisterWndClass(0, ::LoadCursor(NULL, IDC_ARROW), (HBRUSH)(COLOR_WINDOW + 1), AfxGetApp()->LoadIcon(IDR_MAINFRAME));
+	CRect rc(0, 0, 10, 10);
+	if (!w->CreateEx(WS_EX_APPWINDOW | WS_EX_CONTROLPARENT, cls, L"Orbia — Configurações", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, rc, NULL, 0))
+	{
+		delete w;
+		return;
+	}
+	g_settingsWnd = w;
+
 	CPoint pt;
 	::GetCursorPos(&pt);
 	MONITORINFO mi;
@@ -1497,21 +1627,12 @@ void CHoverPreviewSettingsWnd::ShowWindowSingleton()
 	if (::GetMonitorInfo(::MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mi))
 		work = mi.rcWork;
 
-	CString cls = AfxRegisterWndClass(0, ::LoadCursor(NULL, IDC_ARROW), (HBRUSH)(COLOR_WINDOW + 1), AfxGetApp()->LoadIcon(IDR_MAINFRAME));
-	CRect rc(0, 0, 10, 10);
-	if (!w->CreateEx(WS_EX_APPWINDOW | WS_EX_CONTROLPARENT, cls, L"Orbia — Configurações da prévia", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, rc, NULL, 0))
-	{
-		delete w;
-		return;
-	}
-	g_settingsWnd = w;
-
-	int W = w->S(560), H = w->S(560);
-	CRect wr(0, 0, W, H);
-	::AdjustWindowRectEx(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
-	w->SetWindowPos(NULL, work.left + (work.Width() - wr.Width()) / 2, work.top + (work.Height() - wr.Height()) / 2, wr.Width(), wr.Height(), SWP_NOZORDER);
+	CRect cr(0, 0, w->S(780), w->S(600));
+	::AdjustWindowRectEx(&cr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
+	w->SetWindowPos(NULL, work.left + (work.Width() - cr.Width()) / 2, work.top + (work.Height() - cr.Height()) / 2, cr.Width(), cr.Height(), SWP_NOZORDER);
 	w->Build();
 	w->Load();
+	w->ShowTab(0);
 	w->ShowWindow(SW_SHOW);
 	::SetForegroundWindow(w->m_hWnd);
 }
@@ -1536,14 +1657,23 @@ int CHoverPreviewSettingsWnd::S(int v)
 	return ::MulDiv(v, dpi, 96);
 }
 
-HWND CHoverPreviewSettingsWnd::Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id)
+HWND CHoverPreviewSettingsWnd::Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id, int tab)
 {
 	DWORD ex = 0;
 	if (_tcscmp(cls, _T("EDIT")) == 0)
 		ex = WS_EX_CLIENTEDGE;
 	HWND h1 = ::CreateWindowEx(ex, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), m_hWnd, (HMENU)(INT_PTR)id, AfxGetInstanceHandle(), NULL);
 	::SendMessage(h1, WM_SETFONT, (WPARAM)m_font.GetSafeHandle(), TRUE);
+	if (tab >= 0)
+		m_tabControls.push_back(std::make_pair(h1, tab));
 	return h1;
+}
+
+HWND CHoverPreviewSettingsWnd::Title(LPCTSTR text, int x, int y, int tab)
+{
+	HWND h = Add(_T("STATIC"), text, 0, x, y, 560, 24, 0, tab);
+	::SendMessage(h, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
+	return h;
 }
 
 void CHoverPreviewSettingsWnd::Build()
@@ -1557,69 +1687,123 @@ void CHoverPreviewSettingsWnd::Build()
 	m_font.CreateFontIndirect(&lf);
 	lf.lfWeight = FW_BOLD;
 	m_bold.CreateFontIndirect(&lf);
+	lf.lfHeight = -S(20);
+	m_big.CreateFontIndirect(&lf);
 
-	int y = 16;
-	HWND t = Add(_T("STATIC"), L"Prévia de imagens e vídeos ao passar o mouse", 0, 20, y, 520, 22, 0);
-	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
-	y += 30;
-	Add(_T("BUTTON"), L"Mostrar a prévia", BS_AUTOCHECKBOX | WS_TABSTOP, 20, y, 300, 24, IDS_ENABLED);
-	y += 36;
+	// left navigation
+	HWND logo = Add(_T("STATIC"), L"Orbia", 0, 20, 16, 150, 30, 0);
+	::SendMessage(logo, WM_SETFONT, (WPARAM)m_big.GetSafeHandle(), TRUE);
+	Add(_T("BUTTON"), L"Prévia", BS_AUTORADIOBUTTON | BS_PUSHLIKE | WS_GROUP | WS_TABSTOP, 16, 60, 160, 40, IDS_TAB0);
+	Add(_T("BUTTON"), L"Editor de imagem", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 16, 106, 160, 40, IDS_TAB1);
+	Add(_T("BUTTON"), L"Editor de vídeo", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 16, 152, 160, 40, IDS_TAB2);
+	Add(_T("BUTTON"), L"Geral", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 16, 198, 160, 40, IDS_TAB3);
 
-	t = Add(_T("STATIC"), L"Tamanho", 0, 20, y, 300, 22, 0);
-	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
-	y += 28;
-	Add(_T("BUTTON"), L"Porcentagem da tela:", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 36, y, 180, 24, IDS_MODE_PCT);
-	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 220, y, 70, 26, IDS_PCT);
-	Add(_T("STATIC"), L"%  (15 a 100)", 0, 298, y + 3, 200, 22, 0);
-	y += 34;
-	Add(_T("BUTTON"), L"Tamanho em pixels:", BS_AUTORADIOBUTTON | WS_TABSTOP, 36, y, 180, 24, IDS_MODE_PX);
-	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 220, y, 80, 26, IDS_W);
-	Add(_T("STATIC"), L"×", 0, 306, y + 3, 16, 22, 0);
-	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 326, y, 80, 26, IDS_H);
-	Add(_T("STATIC"), L"largura × altura", 0, 414, y + 3, 130, 22, 0);
-	y += 34;
-	Add(_T("BUTTON"), L"Ampliar imagens pequenas até esse tamanho", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 36, y, 420, 24, IDS_UPSCALE);
-	y += 40;
+	const int L0 = 200;   // content left
+	int y;
 
-	t = Add(_T("STATIC"), L"Onde a prévia aparece", 0, 20, y, 300, 22, 0);
-	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
-	y += 28;
-	HWND combo = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 36, y, 300, 200, IDS_POS);
+	// ---------------- tab 0: preview
+	y = 16;
+	Title(L"Prévia de imagens e vídeos ao passar o mouse", L0, y, 0); y += 32;
+	Add(_T("BUTTON"), L"Mostrar a prévia", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, L0 + 8, y, 300, 24, IDS_ENABLED, 0); y += 36;
+	Title(L"Tamanho", L0, y, 0); y += 28;
+	Add(_T("BUTTON"), L"Porcentagem da tela:", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, L0 + 8, y, 180, 24, IDS_MODE_PCT, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 196, y, 70, 26, IDS_PCT, 0);
+	Add(_T("STATIC"), L"%  (15 a 100)", 0, L0 + 274, y + 3, 200, 22, 0, 0); y += 34;
+	Add(_T("BUTTON"), L"Tamanho em pixels:", BS_AUTORADIOBUTTON | WS_TABSTOP, L0 + 8, y, 180, 24, IDS_MODE_PX, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 196, y, 80, 26, IDS_W, 0);
+	Add(_T("STATIC"), L"×", 0, L0 + 282, y + 3, 16, 22, 0, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 302, y, 80, 26, IDS_H, 0);
+	Add(_T("STATIC"), L"largura × altura", 0, L0 + 390, y + 3, 150, 22, 0, 0); y += 34;
+	Add(_T("BUTTON"), L"Ampliar imagens pequenas até esse tamanho", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, L0 + 8, y, 420, 24, IDS_UPSCALE, 0); y += 30;
+	Add(_T("STATIC"), L"Dica: com a prévia aberta, Ctrl + roda do mouse muda o tamanho na hora.", 0, L0 + 8, y, 540, 22, 0, 0); y += 34;
+	Title(L"Onde a prévia aparece (sempre na tela onde está o mouse)", L0, y, 0); y += 28;
+	HWND combo = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, L0 + 8, y, 320, 200, IDS_POS, 0);
 	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Ao lado da janela do Orbia");
 	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Perto do mouse");
 	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"No centro da tela");
 	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Numa posição fixa (X e Y)");
 	y += 36;
-	Add(_T("STATIC"), L"X:", 0, 52, y + 3, 20, 22, 0);
-	Add(_T("EDIT"), L"", WS_TABSTOP, 74, y, 80, 26, IDS_X);
-	Add(_T("STATIC"), L"Y:", 0, 166, y + 3, 20, 22, 0);
-	Add(_T("EDIT"), L"", WS_TABSTOP, 188, y, 80, 26, IDS_Y);
-	Add(_T("BUTTON"), L"Usar onde o mouse está agora", BS_PUSHBUTTON | WS_TABSTOP, 282, y - 1, 240, 28, IDS_HERE);
-	y += 44;
+	Add(_T("STATIC"), L"X:", 0, L0 + 24, y + 3, 20, 22, 0, 0);
+	Add(_T("EDIT"), L"", WS_TABSTOP, L0 + 46, y, 80, 26, IDS_X, 0);
+	Add(_T("STATIC"), L"Y:", 0, L0 + 138, y + 3, 20, 22, 0, 0);
+	Add(_T("EDIT"), L"", WS_TABSTOP, L0 + 160, y, 80, 26, IDS_Y, 0);
+	Add(_T("BUTTON"), L"Usar onde o mouse está agora", BS_PUSHBUTTON | WS_TABSTOP, L0 + 254, y - 1, 240, 28, IDS_HERE, 0); y += 42;
+	Title(L"Outros", L0, y, 0); y += 28;
+	Add(_T("STATIC"), L"Tempo para abrir (milissegundos, 0 = na hora):", 0, L0 + 8, y + 3, 320, 22, 0, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 336, y, 70, 26, IDS_DELAY, 0); y += 32;
+	Add(_T("BUTTON"), L"Mostrar barra de informações embaixo da prévia", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 440, 24, IDS_FOOTER, 0); y += 28;
+	Add(_T("BUTTON"), L"Prévia de vídeos copiados", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 300, 24, IDS_VIDEO, 0); y += 28;
+	Add(_T("BUTTON"), L"Tocar o som dos vídeos na prévia", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 300, 24, IDS_SOUND, 0);
 
-	t = Add(_T("STATIC"), L"Outros", 0, 20, y, 300, 22, 0);
-	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
-	y += 28;
-	Add(_T("STATIC"), L"Tempo para abrir (milissegundos, 0 = na hora):", 0, 36, y + 3, 320, 22, 0);
-	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 360, y, 70, 26, IDS_DELAY);
-	y += 34;
-	Add(_T("BUTTON"), L"Mostrar barra de informações embaixo da prévia", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 440, 24, IDS_FOOTER);
-	y += 30;
-	Add(_T("BUTTON"), L"Prévia de vídeos copiados", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 300, 24, IDS_VIDEO);
-	y += 30;
-	Add(_T("BUTTON"), L"Tocar o som dos vídeos", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 300, 24, IDS_SOUND);
-	y += 44;
+	// ---------------- tab 1: image editor
+	y = 16;
+	Title(L"Editor de imagem", L0, y, 1); y += 32;
+	Add(_T("STATIC"), L"Ferramenta ao abrir:", 0, L0 + 8, y + 3, 170, 22, 0, 1);
+	HWND tool = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, L0 + 186, y, 220, 300, IDS_IMG_TOOL, 1);
+	for (int i = 0; i < _countof(g_toolChoices); i++)
+		::SendMessage(tool, CB_ADDSTRING, 0, (LPARAM)g_toolChoices[i]);
+	y += 36;
+	Add(_T("STATIC"), L"Espessura ao abrir (px):", 0, L0 + 8, y + 3, 170, 22, 0, 1);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 186, y, 70, 26, IDS_IMG_WIDTH, 1); y += 36;
+	Add(_T("STATIC"), L"Cor ao abrir:", 0, L0 + 8, y + 3, 170, 22, 0, 1);
+	Add(_T("BUTTON"), L"Escolher cor…", BS_PUSHBUTTON | WS_TABSTOP, L0 + 186, y - 1, 140, 28, IDS_IMG_COLOR, 1); y += 40;
+	Add(_T("STATIC"), L"Fonte do texto:", 0, L0 + 8, y + 3, 170, 22, 0, 1);
+	HWND font = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, L0 + 186, y, 220, 300, IDS_IMG_FONT, 1);
+	for (int i = 0; i < _countof(g_fontChoices); i++)
+		::SendMessage(font, CB_ADDSTRING, 0, (LPARAM)g_fontChoices[i]);
+	y += 36;
+	Add(_T("BUTTON"), L"Texto com contorno (fica legível em qualquer fundo)", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 480, 24, IDS_IMG_OUTLINE, 1); y += 40;
+	Title(L"Ao terminar de editar", L0, y, 1); y += 28;
+	Add(_T("BUTTON"), L"Copiar a imagem automaticamente ao fechar o editor", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 480, 24, IDS_IMG_AUTOCOPY, 1); y += 28;
+	Add(_T("BUTTON"), L"Também salvar uma cópia em arquivo PNG nesta pasta:", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 480, 24, IDS_IMG_AUTOSAVE, 1); y += 30;
+	Add(_T("EDIT"), L"", ES_AUTOHSCROLL | WS_TABSTOP, L0 + 28, y, 380, 26, IDS_IMG_FOLDER, 1);
+	Add(_T("BUTTON"), L"Procurar…", BS_PUSHBUTTON | WS_TABSTOP, L0 + 416, y - 1, 100, 28, IDS_IMG_BROWSE, 1); y += 44;
+	Add(_T("BUTTON"), L"Abrir o editor de imagem em tela cheia (maximizado)", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 480, 24, IDS_IMG_MAX, 1);
 
-	Add(_T("BUTTON"), L"Salvar", BS_DEFPUSHBUTTON | WS_TABSTOP, 230, y, 100, 32, IDS_SAVE);
-	Add(_T("BUTTON"), L"Aplicar", BS_PUSHBUTTON | WS_TABSTOP, 340, y, 100, 32, IDS_APPLY);
-	Add(_T("BUTTON"), L"Cancelar", BS_PUSHBUTTON | WS_TABSTOP, 450, y, 90, 32, IDS_CANCEL);
+	// ---------------- tab 2: video editor
+	y = 16;
+	Title(L"Editor de vídeo", L0, y, 2); y += 32;
+	Add(_T("STATIC"), L"Pasta onde salvar os vídeos editados:", 0, L0 + 8, y, 400, 22, 0, 2); y += 26;
+	Add(_T("EDIT"), L"", ES_AUTOHSCROLL | WS_TABSTOP, L0 + 8, y, 400, 26, IDS_VID_FOLDER, 2);
+	Add(_T("BUTTON"), L"Procurar…", BS_PUSHBUTTON | WS_TABSTOP, L0 + 416, y - 1, 100, 28, IDS_VID_BROWSE, 2); y += 42;
+	Add(_T("STATIC"), L"Qualidade do vídeo salvo:", 0, L0 + 8, y + 3, 180, 22, 0, 2);
+	HWND q = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, L0 + 196, y, 260, 200, IDS_VID_QUALITY, 2);
+	::SendMessage(q, CB_ADDSTRING, 0, (LPARAM)L"Normal (arquivo menor)");
+	::SendMessage(q, CB_ADDSTRING, 0, (LPARAM)L"Alta");
+	::SendMessage(q, CB_ADDSTRING, 0, (LPARAM)L"Máxima (arquivo maior)");
+	y += 40;
+	Add(_T("BUTTON"), L"Começar a tocar sozinho ao abrir", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 400, 24, IDS_VID_AUTOPLAY, 2); y += 28;
+	Add(_T("BUTTON"), L"Abrir com o som desligado", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 400, 24, IDS_VID_MUTED, 2); y += 28;
+	Add(_T("BUTTON"), L"Copiar o vídeo salvo para colar com Ctrl+V", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 400, 24, IDS_VID_COPY, 2); y += 28;
+	Add(_T("BUTTON"), L"Abrir o editor de vídeo em tela cheia (maximizado)", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 440, 24, IDS_VID_MAX, 2);
 
-	// fit height to content
-	CRect wr;
-	GetWindowRect(wr);
-	CRect cr(0, 0, S(560), S(y + 50));
-	::AdjustWindowRectEx(&cr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
-	SetWindowPos(NULL, 0, 0, cr.Width(), cr.Height(), SWP_NOMOVE | SWP_NOZORDER);
+	// ---------------- tab 3: general
+	y = 16;
+	Title(L"Histórico de colagens", L0, y, 3); y += 32;
+	Add(_T("BUTTON"), L"Guardar colagens sem limite (nunca apagar sozinho)", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 8, y, 480, 24, IDS_GEN_UNLIMITED, 3); y += 32;
+	Add(_T("STATIC"), L"Se tiver limite, guardar no máximo:", 0, L0 + 28, y + 3, 240, 22, 0, 3);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 276, y, 90, 26, IDS_GEN_LIMIT, 3);
+	Add(_T("STATIC"), L"colagens", 0, L0 + 374, y + 3, 100, 22, 0, 3); y += 34;
+	Add(_T("BUTTON"), L"Apagar colagens que não uso há mais de", BS_AUTOCHECKBOX | WS_TABSTOP, L0 + 28, y, 300, 24, IDS_GEN_EXPIRE, 3);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, L0 + 334, y - 1, 60, 26, IDS_GEN_DAYS, 3);
+	Add(_T("STATIC"), L"dias", 0, L0 + 402, y + 3, 60, 22, 0, 3); y += 46;
+	Title(L"Mais opções", L0, y, 3); y += 30;
+	Add(_T("BUTTON"), L"Abrir as opções completas (atalhos, aparência, tipos de cópia…)", BS_PUSHBUTTON | WS_TABSTOP, L0 + 8, y, 480, 32, IDS_GEN_OLDOPTIONS, 3);
+
+	// bottom buttons (all tabs)
+	Add(_T("BUTTON"), L"Salvar", BS_DEFPUSHBUTTON | WS_TABSTOP, 450, 548, 100, 34, IDS_SAVE);
+	Add(_T("BUTTON"), L"Aplicar", BS_PUSHBUTTON | WS_TABSTOP, 558, 548, 100, 34, IDS_APPLY);
+	Add(_T("BUTTON"), L"Cancelar", BS_PUSHBUTTON | WS_TABSTOP, 666, 548, 100, 34, IDS_CANCEL);
+}
+
+void CHoverPreviewSettingsWnd::ShowTab(int tab)
+{
+	m_tab = tab;
+	for (size_t i = 0; i < m_tabControls.size(); i++)
+		::ShowWindow(m_tabControls[i].first, m_tabControls[i].second == tab ? SW_SHOW : SW_HIDE);
+	for (int i = 0; i < 4; i++)
+		::CheckDlgButton(m_hWnd, IDS_TAB0 + i, i == tab ? BST_CHECKED : BST_UNCHECKED);
+	Invalidate();
 }
 
 static void HpSetInt(HWND parent, int id, long v)
@@ -1638,65 +1822,187 @@ static long HpGetInt(HWND parent, int id, long def)
 	return _ttol(buf);
 }
 
+static CString HpGetText(HWND parent, int id)
+{
+	TCHAR buf[1024] = { 0 };
+	::GetDlgItemText(parent, id, buf, 1023);
+	return CString(buf);
+}
+
 void CHoverPreviewSettingsWnd::Load()
 {
-	::CheckDlgButton(m_hWnd, IDS_ENABLED, CHoverPreviewSettings::Enabled() ? BST_CHECKED : BST_UNCHECKED);
-	::CheckDlgButton(m_hWnd, IDS_MODE_PCT, CHoverPreviewSettings::SizeMode() == 0 ? BST_CHECKED : BST_UNCHECKED);
-	::CheckDlgButton(m_hWnd, IDS_MODE_PX, CHoverPreviewSettings::SizeMode() == 1 ? BST_CHECKED : BST_UNCHECKED);
-	HpSetInt(m_hWnd, IDS_PCT, CHoverPreviewSettings::SizePercent());
-	HpSetInt(m_hWnd, IDS_W, CHoverPreviewSettings::SizeWidth());
-	HpSetInt(m_hWnd, IDS_H, CHoverPreviewSettings::SizeHeight());
-	::CheckDlgButton(m_hWnd, IDS_UPSCALE, CHoverPreviewSettings::Upscale() ? BST_CHECKED : BST_UNCHECKED);
-	::SendDlgItemMessage(m_hWnd, IDS_POS, CB_SETCURSEL, CHoverPreviewSettings::Position(), 0);
-	HpSetInt(m_hWnd, IDS_X, CHoverPreviewSettings::FixedX());
-	HpSetInt(m_hWnd, IDS_Y, CHoverPreviewSettings::FixedY());
-	HpSetInt(m_hWnd, IDS_DELAY, CHoverPreviewSettings::DelayMs());
-	::CheckDlgButton(m_hWnd, IDS_FOOTER, CHoverPreviewSettings::Footer() ? BST_CHECKED : BST_UNCHECKED);
-	::CheckDlgButton(m_hWnd, IDS_VIDEO, CHoverPreviewSettings::Video() ? BST_CHECKED : BST_UNCHECKED);
-	::CheckDlgButton(m_hWnd, IDS_SOUND, CHoverPreviewSettings::VideoSound() ? BST_CHECKED : BST_UNCHECKED);
+	HWND h = m_hWnd;
+	// preview
+	::CheckDlgButton(h, IDS_ENABLED, CHoverPreviewSettings::Enabled() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_MODE_PCT, CHoverPreviewSettings::SizeMode() == 0 ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_MODE_PX, CHoverPreviewSettings::SizeMode() == 1 ? BST_CHECKED : BST_UNCHECKED);
+	HpSetInt(h, IDS_PCT, CHoverPreviewSettings::SizePercent());
+	HpSetInt(h, IDS_W, CHoverPreviewSettings::SizeWidth());
+	HpSetInt(h, IDS_H, CHoverPreviewSettings::SizeHeight());
+	::CheckDlgButton(h, IDS_UPSCALE, CHoverPreviewSettings::Upscale() ? BST_CHECKED : BST_UNCHECKED);
+	::SendDlgItemMessage(h, IDS_POS, CB_SETCURSEL, CHoverPreviewSettings::Position(), 0);
+	HpSetInt(h, IDS_X, CHoverPreviewSettings::FixedX());
+	HpSetInt(h, IDS_Y, CHoverPreviewSettings::FixedY());
+	HpSetInt(h, IDS_DELAY, CHoverPreviewSettings::DelayMs());
+	::CheckDlgButton(h, IDS_FOOTER, CHoverPreviewSettings::Footer() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_VIDEO, CHoverPreviewSettings::Video() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_SOUND, CHoverPreviewSettings::VideoSound() ? BST_CHECKED : BST_UNCHECKED);
+
+	// image editor
+	long tool = OrbiaCfg::GetL(_T("DittoPlus_EditorTool2"), 4);
+	if (tool < 0 || tool >= _countof(g_toolChoices)) tool = 4;
+	::SendDlgItemMessage(h, IDS_IMG_TOOL, CB_SETCURSEL, tool, 0);
+	HpSetInt(h, IDS_IMG_WIDTH, OrbiaCfg::GetL(_T("DittoPlus_EditorWidth"), 4));
+	g_pickedColor = (DWORD)OrbiaCfg::GetL(_T("DittoPlus_EditorColor"), (long)0xFFEF4444);
+	CString fontName = OrbiaCfg::GetS(_T("Orbia_ImgFont"), _T("Segoe UI"));
+	int fi = (int)::SendDlgItemMessage(h, IDS_IMG_FONT, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)(LPCTSTR)fontName);
+	::SendDlgItemMessage(h, IDS_IMG_FONT, CB_SETCURSEL, fi < 0 ? 0 : fi, 0);
+	::CheckDlgButton(h, IDS_IMG_OUTLINE, OrbiaCfg::GetL(_T("Orbia_ImgOutline"), 0) ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_IMG_AUTOCOPY, OrbiaCfg::GetL(_T("Orbia_ImgAutoCopy"), 1) ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_IMG_AUTOSAVE, OrbiaCfg::GetL(_T("Orbia_ImgAutoSave"), 0) ? BST_CHECKED : BST_UNCHECKED);
+	::SetDlgItemText(h, IDS_IMG_FOLDER, OrbiaCfg::ImageFolder());
+	::CheckDlgButton(h, IDS_IMG_MAX, OrbiaCfg::GetL(_T("Orbia_ImgMax"), 0) ? BST_CHECKED : BST_UNCHECKED);
+
+	// video editor
+	::SetDlgItemText(h, IDS_VID_FOLDER, OrbiaCfg::VideoFolder());
+	::SendDlgItemMessage(h, IDS_VID_QUALITY, CB_SETCURSEL, OrbiaCfg::GetL(_T("Orbia_VidQuality"), 1), 0);
+	::CheckDlgButton(h, IDS_VID_AUTOPLAY, OrbiaCfg::GetL(_T("Orbia_VidAutoplay"), 1) ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_VID_MUTED, OrbiaCfg::GetL(_T("Orbia_VidMuted"), 0) ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_VID_COPY, OrbiaCfg::GetL(_T("Orbia_VidCopy"), 1) ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(h, IDS_VID_MAX, OrbiaCfg::GetL(_T("Orbia_VidMax"), 0) ? BST_CHECKED : BST_UNCHECKED);
+
+	// general
+	BOOL unlimited = !CGetSetOptions::GetCheckForMaxEntries();
+	::CheckDlgButton(h, IDS_GEN_UNLIMITED, unlimited ? BST_CHECKED : BST_UNCHECKED);
+	HpSetInt(h, IDS_GEN_LIMIT, CGetSetOptions::GetMaxEntries());
+	::CheckDlgButton(h, IDS_GEN_EXPIRE, CGetSetOptions::GetCheckForExpiredEntries() ? BST_CHECKED : BST_UNCHECKED);
+	HpSetInt(h, IDS_GEN_DAYS, CGetSetOptions::GetExpiredEntries());
+
 	UpdateEnables();
 }
 
 void CHoverPreviewSettingsWnd::UpdateEnables()
 {
-	bool px = ::IsDlgButtonChecked(m_hWnd, IDS_MODE_PX) == BST_CHECKED;
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_PCT), !px);
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_W), px);
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_H), px);
-	bool fixed = ::SendDlgItemMessage(m_hWnd, IDS_POS, CB_GETCURSEL, 0, 0) == 3;
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_X), fixed);
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_Y), fixed);
-	::EnableWindow(::GetDlgItem(m_hWnd, IDS_HERE), fixed);
+	HWND h = m_hWnd;
+	bool px = ::IsDlgButtonChecked(h, IDS_MODE_PX) == BST_CHECKED;
+	::EnableWindow(::GetDlgItem(h, IDS_PCT), !px);
+	::EnableWindow(::GetDlgItem(h, IDS_W), px);
+	::EnableWindow(::GetDlgItem(h, IDS_H), px);
+	bool fixed = ::SendDlgItemMessage(h, IDS_POS, CB_GETCURSEL, 0, 0) == 3;
+	::EnableWindow(::GetDlgItem(h, IDS_X), fixed);
+	::EnableWindow(::GetDlgItem(h, IDS_Y), fixed);
+	::EnableWindow(::GetDlgItem(h, IDS_HERE), fixed);
+	bool autosave = ::IsDlgButtonChecked(h, IDS_IMG_AUTOSAVE) == BST_CHECKED;
+	::EnableWindow(::GetDlgItem(h, IDS_IMG_FOLDER), autosave);
+	::EnableWindow(::GetDlgItem(h, IDS_IMG_BROWSE), autosave);
+	bool unlimited = ::IsDlgButtonChecked(h, IDS_GEN_UNLIMITED) == BST_CHECKED;
+	::EnableWindow(::GetDlgItem(h, IDS_GEN_LIMIT), !unlimited);
+	::EnableWindow(::GetDlgItem(h, IDS_GEN_EXPIRE), !unlimited);
+	::EnableWindow(::GetDlgItem(h, IDS_GEN_DAYS), !unlimited && ::IsDlgButtonChecked(h, IDS_GEN_EXPIRE) == BST_CHECKED);
 }
 
 void CHoverPreviewSettingsWnd::Save()
 {
-	CHoverPreviewSettings::SetEnabled(::IsDlgButtonChecked(m_hWnd, IDS_ENABLED) == BST_CHECKED);
-	CHoverPreviewSettings::SetSizeMode(::IsDlgButtonChecked(m_hWnd, IDS_MODE_PX) == BST_CHECKED ? 1 : 0);
-	long pct = HpGetInt(m_hWnd, IDS_PCT, 60);
+	HWND h = m_hWnd;
+	// preview
+	CHoverPreviewSettings::SetEnabled(::IsDlgButtonChecked(h, IDS_ENABLED) == BST_CHECKED);
+	CHoverPreviewSettings::SetSizeMode(::IsDlgButtonChecked(h, IDS_MODE_PX) == BST_CHECKED ? 1 : 0);
+	long pct = HpGetInt(h, IDS_PCT, 60);
 	if (pct < 15) pct = 15;
 	if (pct > 100) pct = 100;
 	CHoverPreviewSettings::SetSizePercent(pct);
-	long w = HpGetInt(m_hWnd, IDS_W, 1200), h = HpGetInt(m_hWnd, IDS_H, 900);
+	long w = HpGetInt(h, IDS_W, 1200), hh = HpGetInt(h, IDS_H, 900);
 	if (w < 100) w = 100;
-	if (h < 100) h = 100;
+	if (hh < 100) hh = 100;
 	CHoverPreviewSettings::SetSizeWidth(w);
-	CHoverPreviewSettings::SetSizeHeight(h);
-	CHoverPreviewSettings::SetUpscale(::IsDlgButtonChecked(m_hWnd, IDS_UPSCALE) == BST_CHECKED);
-	long pos = (long)::SendDlgItemMessage(m_hWnd, IDS_POS, CB_GETCURSEL, 0, 0);
+	CHoverPreviewSettings::SetSizeHeight(hh);
+	CHoverPreviewSettings::SetUpscale(::IsDlgButtonChecked(h, IDS_UPSCALE) == BST_CHECKED);
+	long pos = (long)::SendDlgItemMessage(h, IDS_POS, CB_GETCURSEL, 0, 0);
 	if (pos < 0) pos = 0;
 	CHoverPreviewSettings::SetPosition(pos);
-	CHoverPreviewSettings::SetFixedX(HpGetInt(m_hWnd, IDS_X, 100));
-	CHoverPreviewSettings::SetFixedY(HpGetInt(m_hWnd, IDS_Y, 100));
-	long d = HpGetInt(m_hWnd, IDS_DELAY, 0);
+	CHoverPreviewSettings::SetFixedX(HpGetInt(h, IDS_X, 100));
+	CHoverPreviewSettings::SetFixedY(HpGetInt(h, IDS_Y, 100));
+	long d = HpGetInt(h, IDS_DELAY, 0);
 	if (d < 0) d = 0;
 	if (d > 5000) d = 5000;
 	CHoverPreviewSettings::SetDelayMs(d);
-	CHoverPreviewSettings::SetFooter(::IsDlgButtonChecked(m_hWnd, IDS_FOOTER) == BST_CHECKED);
-	CHoverPreviewSettings::SetVideo(::IsDlgButtonChecked(m_hWnd, IDS_VIDEO) == BST_CHECKED);
-	CHoverPreviewSettings::SetVideoSound(::IsDlgButtonChecked(m_hWnd, IDS_SOUND) == BST_CHECKED);
+	CHoverPreviewSettings::SetFooter(::IsDlgButtonChecked(h, IDS_FOOTER) == BST_CHECKED);
+	CHoverPreviewSettings::SetVideo(::IsDlgButtonChecked(h, IDS_VIDEO) == BST_CHECKED);
+	CHoverPreviewSettings::SetVideoSound(::IsDlgButtonChecked(h, IDS_SOUND) == BST_CHECKED);
+
+	// image editor
+	long tool = (long)::SendDlgItemMessage(h, IDS_IMG_TOOL, CB_GETCURSEL, 0, 0);
+	if (tool >= 0) OrbiaCfg::SetL(_T("DittoPlus_EditorTool2"), tool);
+	long iw = HpGetInt(h, IDS_IMG_WIDTH, 4);
+	if (iw < 1) iw = 1;
+	if (iw > 60) iw = 60;
+	OrbiaCfg::SetL(_T("DittoPlus_EditorWidth"), iw);
+	OrbiaCfg::SetL(_T("DittoPlus_EditorColor"), (long)g_pickedColor);
+	int fsel = (int)::SendDlgItemMessage(h, IDS_IMG_FONT, CB_GETCURSEL, 0, 0);
+	if (fsel >= 0 && fsel < _countof(g_fontChoices)) OrbiaCfg::SetS(_T("Orbia_ImgFont"), g_fontChoices[fsel]);
+	OrbiaCfg::SetL(_T("Orbia_ImgOutline"), ::IsDlgButtonChecked(h, IDS_IMG_OUTLINE) == BST_CHECKED);
+	OrbiaCfg::SetL(_T("Orbia_ImgAutoCopy"), ::IsDlgButtonChecked(h, IDS_IMG_AUTOCOPY) == BST_CHECKED);
+	OrbiaCfg::SetL(_T("Orbia_ImgAutoSave"), ::IsDlgButtonChecked(h, IDS_IMG_AUTOSAVE) == BST_CHECKED);
+	OrbiaCfg::SetS(_T("Orbia_ImgFolder"), HpGetText(h, IDS_IMG_FOLDER));
+	OrbiaCfg::SetL(_T("Orbia_ImgMax"), ::IsDlgButtonChecked(h, IDS_IMG_MAX) == BST_CHECKED);
+
+	// video editor
+	OrbiaCfg::SetS(_T("Orbia_VidFolder"), HpGetText(h, IDS_VID_FOLDER));
+	long q = (long)::SendDlgItemMessage(h, IDS_VID_QUALITY, CB_GETCURSEL, 0, 0);
+	OrbiaCfg::SetL(_T("Orbia_VidQuality"), q < 0 ? 1 : q);
+	OrbiaCfg::SetL(_T("Orbia_VidAutoplay"), ::IsDlgButtonChecked(h, IDS_VID_AUTOPLAY) == BST_CHECKED);
+	OrbiaCfg::SetL(_T("Orbia_VidMuted"), ::IsDlgButtonChecked(h, IDS_VID_MUTED) == BST_CHECKED);
+	OrbiaCfg::SetL(_T("Orbia_VidCopy"), ::IsDlgButtonChecked(h, IDS_VID_COPY) == BST_CHECKED);
+	OrbiaCfg::SetL(_T("Orbia_VidMax"), ::IsDlgButtonChecked(h, IDS_VID_MAX) == BST_CHECKED);
+
+	// general
+	bool unlimited = ::IsDlgButtonChecked(h, IDS_GEN_UNLIMITED) == BST_CHECKED;
+	if (unlimited)
+	{
+		CGetSetOptions::SetCheckForMaxEntries(FALSE);
+		CGetSetOptions::SetCheckForExpiredEntries(FALSE);
+	}
+	else
+	{
+		long limit = HpGetInt(h, IDS_GEN_LIMIT, 500);
+		if (limit < 10) limit = 10;
+		CGetSetOptions::SetCheckForMaxEntries(TRUE);
+		CGetSetOptions::SetMaxEntries(limit);
+		CGetSetOptions::SetCheckForExpiredEntries(::IsDlgButtonChecked(h, IDS_GEN_EXPIRE) == BST_CHECKED);
+		long days = HpGetInt(h, IDS_GEN_DAYS, 30);
+		if (days < 1) days = 1;
+		CGetSetOptions::SetExpiredEntries(days);
+	}
+
 	if (g_pHoverPreview && ::IsWindow(g_pHoverPreview->m_hWnd))
 		g_pHoverPreview->SettingsChanged();
+}
+
+static int CALLBACK HpBrowseCallback(HWND hwnd, UINT msg, LPARAM lParam, LPARAM data)
+{
+	if (msg == BFFM_INITIALIZED && data)
+		::SendMessage(hwnd, BFFM_SETSELECTION, TRUE, data);
+	return 0;
+}
+
+static void HpBrowseFolder(HWND owner, int editId)
+{
+	CString cur = HpGetText(owner, editId);
+	BROWSEINFO bi;
+	memset(&bi, 0, sizeof(bi));
+	bi.hwndOwner = owner;
+	bi.lpszTitle = L"Escolha a pasta";
+	bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+	bi.lpfn = HpBrowseCallback;
+	bi.lParam = (LPARAM)(LPCTSTR)cur;
+	PIDLIST_ABSOLUTE pidl = ::SHBrowseForFolder(&bi);
+	if (pidl)
+	{
+		TCHAR path[MAX_PATH] = { 0 };
+		if (::SHGetPathFromIDList(pidl, path))
+			::SetDlgItemText(owner, editId, path);
+		::CoTaskMemFree(pidl);
+	}
 }
 
 BOOL CHoverPreviewSettingsWnd::OnCommand(WPARAM wParam, LPARAM lParam)
@@ -1705,8 +2011,14 @@ BOOL CHoverPreviewSettingsWnd::OnCommand(WPARAM wParam, LPARAM lParam)
 	UINT code = HIWORD(wParam);
 	switch (id)
 	{
+	case IDS_TAB0: case IDS_TAB1: case IDS_TAB2: case IDS_TAB3:
+		ShowTab(id - IDS_TAB0);
+		return TRUE;
 	case IDS_MODE_PCT:
 	case IDS_MODE_PX:
+	case IDS_IMG_AUTOSAVE:
+	case IDS_GEN_UNLIMITED:
+	case IDS_GEN_EXPIRE:
 		UpdateEnables();
 		return TRUE;
 	case IDS_POS:
@@ -1721,6 +2033,28 @@ BOOL CHoverPreviewSettingsWnd::OnCommand(WPARAM wParam, LPARAM lParam)
 		HpSetInt(m_hWnd, IDS_Y, pt.y);
 		return TRUE;
 	}
+	case IDS_IMG_COLOR:
+	{
+		Gdiplus::Color c((Gdiplus::ARGB)g_pickedColor);
+		CColorDialog dlg(RGB(c.GetR(), c.GetG(), c.GetB()), CC_FULLOPEN, this);
+		if (dlg.DoModal() == IDOK)
+		{
+			COLORREF r = dlg.GetColor();
+			g_pickedColor = Gdiplus::Color(255, GetRValue(r), GetGValue(r), GetBValue(r)).GetValue();
+			Invalidate();
+		}
+		return TRUE;
+	}
+	case IDS_IMG_BROWSE:
+		HpBrowseFolder(m_hWnd, IDS_IMG_FOLDER);
+		return TRUE;
+	case IDS_VID_BROWSE:
+		HpBrowseFolder(m_hWnd, IDS_VID_FOLDER);
+		return TRUE;
+	case IDS_GEN_OLDOPTIONS:
+		if (theApp.m_pMainFrame && ::IsWindow(theApp.m_pMainFrame->m_hWnd))
+			theApp.m_pMainFrame->PostMessage(WM_COMMAND, ID_FIRST_OPTION, 0);
+		return TRUE;
 	case IDS_APPLY:
 		Save();
 		return TRUE;
@@ -1747,6 +2081,16 @@ BOOL CHoverPreviewSettingsWnd::OnEraseBkgnd(CDC *pDC)
 	CRect rc;
 	GetClientRect(rc);
 	pDC->FillSolidRect(rc, ::GetSysColor(COLOR_WINDOW));
+	CRect nav(rc.left, rc.top, rc.left + S(190), rc.bottom);
+	pDC->FillSolidRect(nav, RGB(243, 240, 255));
+	if (m_tab == 1)
+	{
+		// show the chosen start color next to the button
+		Gdiplus::Color c((Gdiplus::ARGB)g_pickedColor);
+		CRect sw(S(200 + 334), S(16 + 32 + 36 + 36), S(200 + 334 + 26), S(16 + 32 + 36 + 36 + 26));
+		pDC->FillSolidRect(sw, RGB(c.GetR(), c.GetG(), c.GetB()));
+		pDC->Draw3dRect(sw, RGB(120, 120, 120), RGB(120, 120, 120));
+	}
 	return TRUE;
 }
 
@@ -1754,6 +2098,15 @@ HBRUSH CHoverPreviewSettingsWnd::OnCtlColor(CDC *pDC, CWnd *pWnd, UINT nCtlColor
 {
 	if (nCtlColor == CTLCOLOR_STATIC || nCtlColor == CTLCOLOR_BTN)
 	{
+		CRect r;
+		pWnd->GetWindowRect(r);
+		ScreenToClient(r);
+		if (r.left < S(190))
+		{
+			static CBrush navBrush(RGB(243, 240, 255));
+			pDC->SetBkColor(RGB(243, 240, 255));
+			return (HBRUSH)navBrush.GetSafeHandle();
+		}
 		pDC->SetBkColor(::GetSysColor(COLOR_WINDOW));
 		return ::GetSysColorBrush(COLOR_WINDOW);
 	}

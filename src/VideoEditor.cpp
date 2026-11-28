@@ -150,6 +150,7 @@ struct VeExportJob
 	LONGLONG start;
 	LONGLONG end;
 	bool mute;
+	double quality;
 	HWND notify;
 };
 
@@ -271,9 +272,9 @@ static HRESULT VeDoExport(VeExportJob *job)
 		return hr;
 
 	double fps = (double)fn / fd;
-	double bitrate = (double)w * h * fps * 0.14;
+	double bitrate = (double)w * h * fps * job->quality;
 	if (bitrate < 1500000) bitrate = 1500000;
-	if (bitrate > 40000000) bitrate = 40000000;
+	if (bitrate > 60000000) bitrate = 60000000;
 
 	CComPtr<IMFMediaType> vEnc;
 	MFCreateMediaType(&vEnc);
@@ -451,7 +452,7 @@ bool CVideoEditorWnd::Open(const CString &path)
 		delete w;
 		return false;
 	}
-	w->ShowWindow(SW_SHOW);
+	w->ShowWindow(OrbiaCfg::GetL(_T("Orbia_VidMax"), 0) ? SW_SHOWMAXIMIZED : SW_SHOW);
 	w->UpdateWindow();
 	::SetForegroundWindow(w->m_hWnd);
 	w->SetFocus();
@@ -468,7 +469,7 @@ CVideoEditorWnd::CVideoEditorWnd(const CString &path)
 	m_end = 0;
 	m_pos = 0;
 	m_playing = false;
-	m_mute = false;
+	m_mute = OrbiaCfg::GetL(_T("Orbia_VidMuted"), 0) != 0;
 	m_ready = false;
 	m_native = CSize(0, 0);
 	m_hover = -1;
@@ -521,6 +522,7 @@ int CVideoEditorWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	else
 	{
 		m_playing = true;
+		m_player->SetMute(m_mute ? TRUE : FALSE);
 	}
 
 	SetTimer(VE_TIMER_POS, 40, NULL);
@@ -554,6 +556,11 @@ void CVideoEditorWnd::OnPlayerEvent(void *pEventHeader)
 		m_end = m_duration;
 		m_ready = true;
 		m_player->SetMute(m_mute ? TRUE : FALSE);
+		if (!OrbiaCfg::GetL(_T("Orbia_VidAutoplay"), 1))
+		{
+			m_player->Pause();
+			m_playing = false;
+		}
 		Layout();
 		Invalidate(FALSE);
 	}
@@ -1175,19 +1182,8 @@ void CVideoEditorWnd::StartExport()
 	if (m_exporting || !m_ready)
 		return;
 
-	PWSTR videos = NULL;
-	CString folder;
-	if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_Videos, 0, NULL, &videos)))
-	{
-		folder = videos;
-		::CoTaskMemFree(videos);
-	}
-	else
-	{
-		folder = L"C:\\";
-	}
-	folder += L"\\Orbia";
-	::CreateDirectory(folder, NULL);
+	CString folder = OrbiaCfg::VideoFolder();
+	::SHCreateDirectoryEx(NULL, folder, NULL);
 
 	CString base = ::PathFindFileName(m_path);
 	::PathRemoveExtension(base.GetBuffer());
@@ -1207,6 +1203,8 @@ void CVideoEditorWnd::StartExport()
 	job->start = m_start;
 	job->end = m_end > m_start ? m_end : m_duration;
 	job->mute = m_mute;
+	long q = OrbiaCfg::GetL(_T("Orbia_VidQuality"), 1);
+	job->quality = q <= 0 ? 0.08 : (q == 1 ? 0.14 : 0.25);
 	job->notify = m_hWnd;
 
 	m_exportOut = out;
@@ -1229,10 +1227,15 @@ LRESULT CVideoEditorWnd::OnExportDone(WPARAM wParam, LPARAM lParam)
 	HRESULT hr = (HRESULT)wParam;
 	if (SUCCEEDED(hr) && ::PathFileExists(m_exportOut))
 	{
-		PutFileOnClipboard(m_hWnd, m_exportOut);
-		CString msg;
-		msg.Format(L"Vídeo salvo em Vídeos\\Orbia e copiado ✓  (cole com Ctrl+V)");
-		Toast(msg);
+		if (OrbiaCfg::GetL(_T("Orbia_VidCopy"), 1))
+		{
+			PutFileOnClipboard(m_hWnd, m_exportOut);
+			Toast(L"Vídeo salvo e copiado ✓  (cole com Ctrl+V)");
+		}
+		else
+		{
+			Toast(L"Vídeo salvo ✓");
+		}
 	}
 	else
 	{
