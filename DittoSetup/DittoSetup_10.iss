@@ -37,6 +37,11 @@ DefaultGroupName={#MyAppName}
 ;UsePreviousTasks=no
 ;DisableDirPage=yes
 DisableProgramGroupPage=yes
+DisableWelcomePage=yes
+DisableDirPage=yes
+DisableFinishedPage=yes
+ShowLanguageDialog=no
+RestartApplications=yes
 DisableReadyPage=yes
 DirExistsWarning=no
 UninstallLogMode=overwrite
@@ -94,10 +99,6 @@ Italiano.ViewChangeHistory=Visualizza cronologia versioni programma
 Italiano.UninstallDitto=Disinstalla Ditto
 Italiano.VCRuntimeInstallFailed=Installazione prerequisito VCRuntime non riuscita.
 
-[Tasks]
-Name: RunAtStartup; Description: {cm:RunDittoOnStartup}
-Name: AddFireWallException; Description: {cm:AddFirewallException};  Flags: unchecked
-
 [Files]
 Source: ..\Release64\Ditto.exe; DestDir: {app}; DestName: Ditto.exe; Flags: ignoreversion; AfterInstall: AddProgramToFirewall(ExpandConstant('{app}\Ditto.exe'), 'Ditto_FromInstaller_64');
 Source: ..\Release64\ICU_Loader.dll; DestDir: {app}; Flags: ignoreversion
@@ -119,13 +120,13 @@ Name: {group}\Ditto; Filename: {app}\Ditto.exe
 Name: {group}\{cm:UninstallDitto}; Filename: {uninstallexe}
 
 [Run]
-Filename: {app}\Ditto.exe; Description: {cm:LaunchDitto}; Flags: nowait postinstall
+Filename: {app}\Ditto.exe; Flags: nowait
 Filename: https://github.com/sabrogden/Ditto/wiki; Description: {cm:ViewHelp}; Flags: nowait postinstall skipifsilent shellexec unchecked
 Filename: https://github.com/sabrogden/Ditto/releases; Description: {cm:ViewChangeHistory}; Flags: nowait postinstall skipifsilent shellexec unchecked
 
 [Registry]
 Root: HKCU; Subkey: Software\Ditto; Flags: uninsdeletekey
-Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: string; ValueName: Ditto; flags: uninsdeletevalue; ValueData: {app}\Ditto.exe; Tasks: RunAtStartup
+Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: string; ValueName: Ditto; flags: uninsdeletevalue; ValueData: {app}\Ditto.exe
 
 Root: HKCU; Subkey: Software\Ditto; ValueType: dword; ValueName: SetFocus_iexplore.exe; ValueData: 00000001
 
@@ -304,7 +305,7 @@ var
   Success : Boolean;
   WindowsVersion : TWindowsVersion;
 begin
-  if IsTaskSelected('AddFireWallException') then
+  if False then
     begin
     GetWindowsVersionEx(WindowsVersion);
     if (WindowsVersion.Major < 6) then
