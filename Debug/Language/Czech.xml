@@ -146,7 +146,7 @@
   
   </Ditto_Clip_Properties>
 	<Ditto_Options_General>
-		<Item English_Text = "Start Ditto on System Startup" ID = "2004">Spustit Ditto při startu systému</Item>
+		<Item English_Text = "Start Ditto on System Startup" ID = "2004">Spustit Orbia při startu systému</Item>
 		<Item English_Text = "Display Icon in System Tray" ID = "2003">Zobrazit ikonu v systémové liště</Item>
 		<Item English_Text = "Maximum Number of Saved Copies" ID = "2008">Maximální počet uložených kopií</Item>
 		<Item English_Text = "Paste Entries Expire after" ID = "2009">Vložené vstupy vyprší za</Item>
@@ -156,7 +156,7 @@
 		<Item English_Text = "Allow Duplicates" ID = "1037">Povolit duplikáty</Item>
 		<Item English_Text = "Update Clip Order On Paste" ID = "1038">Aktualizovat pořadí klipu při vložení</Item>
 		<Item English_Text = "Save Multi-Pastes" ID = "1039">Ukládat vícenásobná vložení (více-vložení)</Item>
-		<Item English_Text = "Hide Ditto on Hot Key if Ditto is Visible" ID = "1040">Skrýt Ditto klávesovou zkratkou pokud je viditelné</Item>
+		<Item English_Text = "Hide Ditto on Hot Key if Ditto is Visible" ID = "1040">Skrýt Orbia klávesovou zkratkou pokud je viditelné</Item>
 		<Item English_Text = "Amount of text to save for description" ID = "2044">Množství textu k uložení pro popis</Item>
 		<Item English_Text = "On copy play the sound" ID = "2045">Při zkopírování přehrát zvuk</Item>
 		<Item English_Text = "Play" ID = "2034">Přehrát</Item>
@@ -167,7 +167,7 @@
 		<Item English_Text = "Language" ID = "2069">Jazyk</Item>
 		<Item English_Text = "Ignore copies that occur X milliseconds from the last copy (1000 ms = 1 sec)" ID = "2072">Ignorovat kopie, které nastaly X milisekund od poslední kopie (1000 ms = 1 sekunda)</Item>
 		<Item English_Text = "About Language" ID = "2073">O jazyku</Item>
-		<Item English_Text = "Ensure Ditto is always connected to the clipboard" ID = "1042">Udržovat Ditto stále připojené ke Schránce</Item>
+		<Item English_Text = "Ensure Ditto is always connected to the clipboard" ID = "1042">Udržovat Orbia stále připojené ke Schránce</Item>
 		<Item English_Text = "General" ID = "-1" PropertyPage = "true">Hlavní</Item>
 		<Item English_Text = "Multi-Paste clip separator ([LF] = line feed)" ID = "2090">Oddělovač klipů více-vložení ([LF] = řádkování)</Item>
 
@@ -187,7 +187,7 @@
 		<Item English_Text = "Custom Clipboard Type" ID = "2130"></Item>
 	</Ditto_Options_Supported_Types>
 	<Ditto_Options_Shortcuts>
-		<Item English_Text = "Activate Ditto" ID = "2048">Aktivovat Ditto</Item>
+		<Item English_Text = "Activate Ditto" ID = "2048">Aktivovat Orbia</Item>
 		<Item English_Text = "Win" ID = "2035">Win</Item>
 		<Item English_Text = "Named Copy" ID = "2049">Pojmenovaná kopie</Item>
 		<Item English_Text = "Win" ID = "2036">Win</Item>
@@ -332,20 +332,20 @@
 		<Item English_Text = "NetwFriendsork" ID = "FriendsTitle">Přátelé v síti</Item>
 		<Item English_Text = "Quick Paste" ID = "QuickPasteTitle">Rychlé vložení</Item>
 		<Item English_Text = "Keyboard Shortcuts" ID = "KeyboardShortcutsTitle">Klávesové zkratky</Item>
-		<Item English_Text = "About Ditto" ID = "AboutTitle">O programu Ditto</Item>
+		<Item English_Text = "About Ditto" ID = "AboutTitle">O programu Orbia</Item>
 		<Item English_Text = "Error Opening Database." ID = "Error_Opening_Database">Chyba při otevírání databáze.</Item>
-		<Item English_Text = "Unable to initialize DAO/Jet db engine.\nSelect YES to download DAO from http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao">Nelze inicializovat databázový nástroj DAO/Jet.\nPro stažení DAO z http://ditto-cp.sourceforge.net/dao_setup.exe stiskněte Ano.\n\nPo instalaci DAO zrestartujte Ditto.</Item>
+		<Item English_Text = "Unable to initialize DAO/Jet db engine.\nSelect YES to download DAO from http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao">Nelze inicializovat databázový nástroj DAO/Jet.\nPro stažení DAO z http://ditto-cp.sourceforge.net/dao_setup.exe stiskněte Ano.\n\nPo instalaci DAO zrestartujte Orbia.</Item>
 		<Item English_Text = "Unrecognized Database Format" ID = "Database_Format">Nerozpoznaný formát databáze</Item>
 		<Item English_Text = "the file will be renamed" ID = "File_Renamed">soubor bude přejmenován</Item>
 		<Item English_Text = "and a new database will be created" ID = "New_Database">a nová databáze bude vytvořena</Item>
-		<Item English_Text = "Updates available for Ditto.\nVisit ditto-cp.sourceforge.net for details\n\nRunning Version" ID = "Updates_Available">Je dostupná aktualizace programu Ditto.\nPro podrobnosti navštivte ditto-cp.sourceforge.net\n\nSpuštěná verze</Item>
+		<Item English_Text = "Updates available for Ditto.\nVisit ditto-cp.sourceforge.net for details\n\nRunning Version" ID = "Updates_Available">Je dostupná aktualizace programu Orbia.\nPro podrobnosti navštivte ditto-cp.sourceforge.net\n\nSpuštěná verze</Item>
 		<Item English_Text = "Update Version" ID = "Update_Version">Aktualizovaná verze</Item>
 		<Item English_Text = "Download updated version?" ID = "Download_Update">Stáhnout aktualizovanou verzi?</Item>			
 		<Item English_Text = "No updates available" ID = "No_Updates">Nejsou dostupné žádné aktualizace</Item>			
 		<Item English_Text = "This will remove all Copy Entries!\n\nContinue?" ID = "Remove_All">Budou odstraněny všechny zkopírované vstupy!\n\nPokračovat?</Item>
 		<Item English_Text = "Disconnect from Clipboard" ID = "Disconnect_Clipboard">Odpojit od Schránky</Item>
 		<Item English_Text = "Connect to Clipboard" ID = "Connect_Clipboard">Připojit ke Schránce</Item>
-		<Item English_Text = "Unable to initialize DAO/Jet db engine.  DAO will now be installed.\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao_Intall">Nelze inicializovat databázový nástroj DAO/Jet. DAO bude nyní nainstalováno.\n\nPo instalaci DAO zrestartujte Ditto.</Item>
+		<Item English_Text = "Unable to initialize DAO/Jet db engine.  DAO will now be installed.\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao_Intall">Nelze inicializovat databázový nástroj DAO/Jet. DAO bude nyní nainstalováno.\n\nPo instalaci DAO zrestartujte Orbia.</Item>
 		<Item English_Text = "NO TARGET" ID = "No_Target">ŽÁDNÝ CÍL</Item>
 		
 		//New strings added in 3.6 6-9-06
@@ -368,15 +368,15 @@
 		<Item English_Text = "Error saving clip" ID = "ErrorSaving">Chyba při ukládání klipu</Item>
 		<Item English_Text = "New" ID = "New">Nový</Item>
 		<Item English_Text = "Save, Close and place on clipboard" ID = "Save_Close">Uložit, zavřít a umístit do Schránky</Item>
-		<Item English_Text = "Ditto Edit" ID = "Ditto_Edit">Ditto úprava</Item>
-		<Item English_Text = "Ditto - Named Paste" ID = "Named_Paste_Title">Ditto - pojmenované vložení</Item>
+		<Item English_Text = "Ditto Edit" ID = "Ditto_Edit">Orbia úprava</Item>
+		<Item English_Text = "Ditto - Named Paste" ID = "Named_Paste_Title">Orbia - pojmenované vložení</Item>
 		<Item English_Text = "Error loading data" ID = "Named_Paste_Error1">Chyba při načítání dat</Item>
 		<Item English_Text = "Error finding clip with QuickPaste Text of" ID = "Named_Paste_Error2">Chyba při hledání klipu z textem</Item>
 		<Item English_Text = "Exception finding the clip" ID = "Named_Paste_Error3">Výjimka při hledání klipu</Item>
-		<Item English_Text = "Ditto - Named Copy" ID = "Named_Copy_Title">Ditto - pojmenovaná kopie</Item>
+		<Item English_Text = "Ditto - Named Copy" ID = "Named_Copy_Title">Orbia - pojmenovaná kopie</Item>
 		<Item English_Text = "Error saving Named Copy to Database" ID = "Named_Copy_Error1">Chyba při ukládání pojmenované kopie do databáze</Item>
 		<Item English_Text = "Exception saving Named Copy" ID = "Named_Copy_Error2">Výjimka při ukládání pojmenované kopie</Item>
-		<Item English_Text = "Ditto did not receive a copy" ID = "Named_Copy_Error3">Ditto nepřijal kopii</Item> 
+		<Item English_Text = "Ditto did not receive a copy" ID = "Named_Copy_Error3">Orbia nepřijal kopii</Item> 
 
 		//New strings added in 3.17 2-28-10
 		<Item English_Text = "Add-Ins" ID = "Add_Ins">Nástroje</Item>
@@ -472,7 +472,7 @@
 	//Added 1/10/15
 	<Ditto_DeleteClipData>
 		<Item English_Text = "Delete Clip Data" ID = "-1">Smazat data klipů</Item>
-		<Item English_Text = "Each clip in Ditto is made of multiple clipboard items, all clipboard items in Ditto are listed below." ID = "2126">Každý klip v Ditto je vytvořen z několika vložených položek, všechny vložené položky jsou v seznamu níže</Item>
+		<Item English_Text = "Each clip in Ditto is made of multiple clipboard items, all clipboard items in Ditto are listed below." ID = "2126">Každý klip v Orbia je vytvořen z několika vložených položek, všechny vložené položky jsou v seznamu níže</Item>
 		<Item English_Text = "Search Options" ID = "2120">Volby vyhledávání</Item>
 		<Item English_Text = "Title" ID = "1042">Název</Item>
 		<Item English_Text = "Create Date Range" ID = "1043">Vytvořit datový rozsah</Item>

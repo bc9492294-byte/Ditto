@@ -42,7 +42,7 @@ int CNoDbFrameWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	SetWindowText(_T("Ditto"));
 
-	m_trayIcon.Create(this, IDR_MENU_NO_DB, _T("Ditto"), CTrayNotifyIcon::LoadIcon(IDI_MAINFRAME_NO_DB), WM_TRAYNOTIFY, 0, 1);
+	m_trayIcon.Create(this, IDR_MENU_NO_DB, _T("Orbia"), CTrayNotifyIcon::LoadIcon(IDI_MAINFRAME_NO_DB), WM_TRAYNOTIFY, 0, 1);
 	m_trayIcon.SetDefaultMenuItem(ID_FIRST_OPTIONS, FALSE);
 	m_trayIcon.MinimiseToTray(this);
 
@@ -110,7 +110,7 @@ void CNoDbFrameWnd::ShowNoDbMessage()
 {
 	CString msg = theApp.m_Language.GetString(_T("StartupNoDbMsg"), _T("Ditto was unable to open its database, waiting until it can be opened. Update the path in Options if needed. Path: "));
 	msg += StrF(_T(" %s"), CGetSetOptions::GetDBPath());
-	m_trayIcon.SetBalloonDetails(msg, _T("Ditto"), CTrayNotifyIcon::BalloonStyle::Info, CGetSetOptions::GetBalloonTimeout());
+	m_trayIcon.SetBalloonDetails(msg, _T("Orbia"), CTrayNotifyIcon::BalloonStyle::Info, CGetSetOptions::GetBalloonTimeout());
 }
 
 void CNoDbFrameWnd::TryOpenDatabase()

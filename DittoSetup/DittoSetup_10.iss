@@ -1,10 +1,10 @@
-#define MyAppName               "Ditto"
+#define MyAppName               "Orbia"
 #define MyAppVersion            GetFileVersion("..\Release64\Ditto.exe")
 #define MyAppVerName            MyAppName + " " + MyAppVersion
-#define MyAppPublisher          "Scott Brogden"
+#define MyAppPublisher          "Orbia (baseado no Ditto)"
 #define MyAppSupportURL         "ditto-cp.sourceforge.net"
 #define MyAppCopyrighEndYear    GetDateTimeString('yyyy','','')
-#define MyOutputBaseFilename    "DittoSetup_" + GetEnv('VERSION_FILENAME')
+#define MyOutputBaseFilename    "OrbiaSetup_" + GetEnv('VERSION_FILENAME')
  
 [Setup]
 AppName={#MyAppName}
@@ -19,7 +19,7 @@ AppUpdatesURL={#MyAppSupportURL}
 
 WizardStyle=modern
 
-UninstallDisplayIcon={app}\Ditto.exe
+UninstallDisplayIcon={app}\Orbia.exe
 UninstallDisplayName={#MyAppName}
 
 VersionInfoDescription={#MyAppName} installer
@@ -83,24 +83,24 @@ Name: Romanian;            MessagesFile: Romanian.isl
 Name: Swedish;             MessagesFile: Swedish.isl
 
 [CustomMessages]
-English.RunDittoOnStartup=Run Ditto on Windows startup
+English.RunDittoOnStartup=Run Orbia on Windows startup
 English.AddFirewallException=Add Windows Firewall exception for Ditto on port 23443
-English.LaunchDitto=Launch Ditto
+English.LaunchDitto=Launch Orbia
 English.ViewHelp=View Help
 English.ViewChangeHistory=View Change History
-English.UninstallDitto=Uninstall Ditto
+English.UninstallDitto=Uninstall Orbia
 English.VCRuntimeInstallFailed=VCRuntime prerequisite install failed.
 
-Italiano.RunDittoOnStartup=Esegui Ditto all'avvio di Windows
+Italiano.RunDittoOnStartup=Esegui Orbia all'avvio di Windows
 Italiano.AddFirewallException=Aggiungi eccezione a Windows Firewall per Ditto e la porta 23443
-Italiano.LaunchDitto=Esegui Ditto
+Italiano.LaunchDitto=Esegui Orbia
 Italiano.ViewHelp=Visualizza guida in linea
 Italiano.ViewChangeHistory=Visualizza cronologia versioni programma
-Italiano.UninstallDitto=Disinstalla Ditto
+Italiano.UninstallDitto=Disinstalla Orbia
 Italiano.VCRuntimeInstallFailed=Installazione prerequisito VCRuntime non riuscita.
 
 [Files]
-Source: ..\Release64\Ditto.exe; DestDir: {app}; DestName: Ditto.exe; Flags: ignoreversion; AfterInstall: AddProgramToFirewall(ExpandConstant('{app}\Ditto.exe'), 'Ditto_FromInstaller_64');
+Source: ..\Release64\Ditto.exe; DestDir: {app}; DestName: Orbia.exe; Flags: ignoreversion; AfterInstall: AddProgramToFirewall(ExpandConstant('{app}\Orbia.exe'), 'Orbia_FromInstaller_64');
 Source: ..\Release64\ICU_Loader.dll; DestDir: {app}; Flags: ignoreversion
 Source: ..\Release64\Addins\DittoUtil.dll; DestDir: {app}\Addins; Flags: ignoreversion
 
@@ -116,17 +116,17 @@ Source: ..\Debug\Language\*; DestDir: {app}\Language; BeforeInstall: BeforeLangu
 Source: ..\Debug\Themes\*; DestDir: {app}\Themes
 
 [Icons]
-Name: {group}\Ditto; Filename: {app}\Ditto.exe
+Name: {group}\Orbia; Filename: {app}\Orbia.exe
 Name: {group}\{cm:UninstallDitto}; Filename: {uninstallexe}
 
 [Run]
-Filename: {app}\Ditto.exe; Flags: nowait
+Filename: {app}\Orbia.exe; Flags: nowait
 Filename: https://github.com/sabrogden/Ditto/wiki; Description: {cm:ViewHelp}; Flags: nowait postinstall skipifsilent shellexec unchecked
 Filename: https://github.com/sabrogden/Ditto/releases; Description: {cm:ViewChangeHistory}; Flags: nowait postinstall skipifsilent shellexec unchecked
 
 [Registry]
 Root: HKCU; Subkey: Software\Ditto; Flags: dontcreatekey
-Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: string; ValueName: Ditto; flags: uninsdeletevalue; ValueData: {app}\Ditto.exe
+Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: string; ValueName: Ditto; flags: uninsdeletevalue; ValueData: {app}\Orbia.exe
 
 Root: HKCU; Subkey: Software\Ditto; ValueType: dword; ValueName: SetFocus_iexplore.exe; ValueData: 00000001
 
@@ -145,8 +145,8 @@ Root: HKCU; Subkey: Software\Ditto\CopyStrings; ValueName: cmd.exe; MinVersion: 
 ;associate .dto with Ditto
 Root: HKCR; Subkey: .dto; ValueType: string; ValueName: ; ValueData: Ditto; Flags: uninsdeletevalue
 Root: HKCR; Subkey: Ditto; ValueType: string; ValueName: ; ValueData: Ditto; Flags: uninsdeletekey
-Root: HKCR; Subkey: Ditto\DefaultIcon; ValueType: string; ValueName: ; ValueData: {app}\Ditto.exe,0
-Root: HKCR; Subkey: Ditto\shell\open\command; ValueType: string; ValueName: ; ValueData: """{app}\Ditto.exe"" ""%1"""
+Root: HKCR; Subkey: Ditto\DefaultIcon; ValueType: string; ValueName: ; ValueData: {app}\Orbia.exe,0
+Root: HKCR; Subkey: Ditto\shell\open\command; ValueType: string; ValueName: ; ValueData: """{app}\Orbia.exe"" ""%1"""
 
 
 [Code]
@@ -261,6 +261,32 @@ begin
 
 end;
 
+procedure RemoveOldDitto();
+var
+  R, i: Integer;
+  Un, RegExe: String;
+begin
+  RegExe := ExpandConstant('{sys}\reg.exe');
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Ditto.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Orbia.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Sleep(500);
+  Un := ExpandConstant('{pf}\Ditto\unins000.exe');
+  if FileExists(Un) then
+  begin
+    Exec(RegExe, 'copy HKCU\Software\Ditto HKCU\Software\OrbiaBackup /s /f', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Exec(Un, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, R);
+    i := 0;
+    while FileExists(Un) and (i < 60) do
+    begin
+      Sleep(500);
+      i := i + 1;
+    end;
+    Sleep(1000);
+    Exec(RegExe, 'copy HKCU\Software\OrbiaBackup HKCU\Software\Ditto /s /f', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Exec(RegExe, 'delete HKCU\Software\OrbiaBackup /f', '', SW_HIDE, ewWaitUntilTerminated, R);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ProgressPage: TOutputProgressWizardPage;
@@ -271,6 +297,7 @@ begin
   case CurStep of
     ssInstall:      
     begin
+      RemoveOldDitto();
       CheckForPreReqs();
     end;
 

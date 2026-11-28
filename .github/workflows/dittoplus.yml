@@ -51,8 +51,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/out
-          cp DittoSetup/output/*.exe /tmp/out/DittoPlusSetup.exe
-          cp Release64/Ditto.exe /tmp/out/Ditto.exe
+          cp DittoSetup/output/*.exe /tmp/out/OrbiaSetup.exe
+          cp Release64/Ditto.exe /tmp/out/Orbia.exe
           cd /tmp/out
           git init -q
           git config user.name "ditto-plus-bot"

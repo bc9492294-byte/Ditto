@@ -67,7 +67,7 @@
 		<Item English_Text = "Options..." ID = "32805">Opzioni...</Item>
 		<Item English_Text = "Help" ID = "32842">Aiuto</Item>
 		<Item English_Text = "Disconnect from Clipboard" ID = "32775">Disconnetti dagli Appunti</Item>
-		<Item English_Text = "Exit Program" ID = "32806">Esci da Ditto</Item>
+		<Item English_Text = "Exit Program" ID = "32806">Esci da Orbia</Item>
 
 		//New strings added in 3.6 6-9-06
 		<Item English_Text = "Prompt to Delete Clip" ID = "32852">Chiedi prima di eliminare</Item>	
@@ -168,7 +168,7 @@
 
 	</Ditto_Clip_Properties>
 	<Ditto_Options_General>
-		<Item English_Text = "Start Ditto on System Startup" ID = "2004">Esegui Ditto ad avvio sistema</Item>
+		<Item English_Text = "Start Ditto on System Startup" ID = "2004">Esegui Orbia ad avvio sistema</Item>
 		<Item English_Text = "Display Icon in System Tray" ID = "2003">Visualizza icona nella barra di sistema</Item>
 		<Item English_Text = "Maximum Number of Saved Copies" ID = "2008">Massimo numero copie salvate</Item>
 		<Item English_Text = "Paste Entries Expire after" ID = "2009">Incolla voci che scadono dopo</Item>
@@ -178,7 +178,7 @@
 		<Item English_Text = "Allow Duplicates" ID = "1037">Consenti duplicati</Item>
 		<Item English_Text = "Update Clip Order On Paste" ID = "1038">Aggiorna ordine clip all'incolla </Item>
 		<Item English_Text = "Save Multi-Pastes" ID = "1039">Salva multipli-incolla</Item>
-		<Item English_Text = "Hide Ditto on Hot Key if Ditto is Visible" ID = "1040">Nascondi Ditto nel tasto scelta rapida se Ditto è visibile</Item>
+		<Item English_Text = "Hide Ditto on Hot Key if Ditto is Visible" ID = "1040">Nascondi Orbia nel tasto scelta rapida se Orbia è visibile</Item>
 		<Item English_Text = "Amount of text to save for description" ID = "2044">Quantità testo da salvare per la descrizione</Item>
 		<Item English_Text = "On copy play the sound" ID = "2045">Suono alla copia</Item>
 		<Item English_Text = "Play" ID = "2034">Riproduci</Item>
@@ -189,7 +189,7 @@
 		<Item English_Text = "Language" ID = "2069">Lingua</Item>
 		<Item English_Text = "Ignore copies that occur X milliseconds from the last copy (1000 ms = 1 sec)" ID = "2072">Ignora copie che avvengono x millisecondi dall'ultima copia (1000 ms = 1 sec)</Item>
 		<Item English_Text = "About Language" ID = "2073">Info lingua</Item>
-		<Item English_Text = "Ensure Ditto is always connected to the clipboard" ID = "1042">Assicura che Ditto sia sempre connesso agli Appunti</Item>
+		<Item English_Text = "Ensure Ditto is always connected to the clipboard" ID = "1042">Assicura che Orbia sia sempre connesso agli Appunti</Item>
 		<Item English_Text = "General" ID = "-1" PropertyPage = "true">Generale</Item>
 		<Item English_Text = "Multi-Paste clip separator ([LF] = line feed)" ID = "2090">Separatore clip multi-incolla ([LF] = avanzamento riga)</Item>
 
@@ -221,7 +221,7 @@
 
 	</Ditto_Options_Supported_Types>
 	<Ditto_Options_Shortcuts>
-		<Item English_Text = "Activate Ditto" ID = "2048">Attiva Ditto</Item>
+		<Item English_Text = "Activate Ditto" ID = "2048">Attiva Orbia</Item>
 		<Item English_Text = "Win" ID = "2035">Win</Item>
 		<Item English_Text = "Named Copy" ID = "2049">Nome copia</Item>
 		<Item English_Text = "Win" ID = "2036">Win</Item>
@@ -257,15 +257,15 @@
 		<Item English_Text = "Move clips to the top of the list on paste" ID = "1043">Quando le incolli sposta clip in cima all'elenco</Item>
 
 		//Added 12/17/16
-		<Item English_Text = "Activate Ditto" ID = "2064">Attiva Ditto</Item>
-		<Item English_Text = "Activate Ditto" ID = "2066">Attiva Ditto</Item>
+		<Item English_Text = "Activate Ditto" ID = "2064">Attiva Orbia</Item>
+		<Item English_Text = "Activate Ditto" ID = "2066">Attiva Orbia</Item>
 	
 		<Item English_Text = "Win" ID = "2063">Win</Item>
 		<Item English_Text = "Win" ID = "2065">Win</Item>
 		<Item English_Text = "Save Current Clipboard" ID = "2062">Salva appunti attuali</Item>
 		<Item English_Text = "Win" ID = "2047">Win</Item>
 
-		<Item English_Text = "Use currently selected group in Ditto's UI for last ten copies" ID = "1044">Usa gruppo selezionato nella UI Ditto per le ultime 10 copie</Item>
+		<Item English_Text = "Use currently selected group in Ditto's UI for last ten copies" ID = "1044">Usa gruppo selezionato nella UI Orbia per le ultime 10 copie</Item>
 	</Ditto_Options_Shortcuts>
 	<Ditto_Options_Friends>
 		<Item English_Text = "When you recieve a sent copy if their ip or computer name is in this list then it will be put on the clipboard.  Otherwise it will be in the saved clips to use at a later time." ID = "2052">Se ricevi una copia inviata da un IP o computer che sono nell'elenco allora copiali begli appunti altrimenti copiali nelle clip salvate per usarle in un secondo momento.</Item>
@@ -370,11 +370,11 @@
 		<Item English_Text = "Keyboard Shortcuts" ID = "KeyboardShortcutsTitle">Scorciatoia tastiera</Item>
 		<Item English_Text = "About" ID = "AboutTitle">Info</Item>
 		<Item English_Text = "Error Opening Database." ID = "Error_Opening_Database">Errore nell'apertura del db</Item>
-		<Item English_Text = "Unable to initialize DAO/Jet db engine.\nSelect YES to download DAO from http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao">Impossibile inizializzare engine db DAO/Jet.\nSeleziona 'Sì' per scaricare DAO da http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRiavvia Ditto dopo l'installazione di DAO.</Item>
+		<Item English_Text = "Unable to initialize DAO/Jet db engine.\nSelect YES to download DAO from http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRestart Ditto after installation of DAO." ID = "Error_Init_Dao">Impossibile inizializzare engine db DAO/Jet.\nSeleziona 'Sì' per scaricare DAO da http://ditto-cp.sourceforge.net/dao_setup.exe\n\nRiavvia Orbia dopo l'installazione di DAO.</Item>
 		<Item English_Text = "Unrecognized Database Format" ID = "Database_Format">Formato database non riconosciuto</Item>
 		<Item English_Text = "the file will be renamed" ID = "File_Renamed">il file verrà rinominato</Item>
 		<Item English_Text = "and a new database will be created" ID = "New_Database">e verrà creato un nuovo database</Item>
-		<Item English_Text = "Updates available for Ditto.\nVisit ditto-cp.sourceforge.net for details\n\nRunning Version" ID = "Updates_Available">Aggiornamenti disponibili per Ditto.\nPer i dettagli visita ditto-cp.sourceforge.net\n\nVersione attuale</Item>
+		<Item English_Text = "Updates available for Ditto.\nVisit ditto-cp.sourceforge.net for details\n\nRunning Version" ID = "Updates_Available">Aggiornamenti disponibili per Orbia.\nPer i dettagli visita ditto-cp.sourceforge.net\n\nVersione attuale</Item>
 		<Item English_Text = "Update Version" ID = "Update_Version">Aggiorna</Item>
 		<Item English_Text = "Download updated version?" ID = "Download_Update">Vuoi scaricare gli aggiornamenti?</Item>			
 		<Item English_Text = "No updates available" ID = "No_Updates">Questa versione è aggiornata.\Non ci sono aggiornamenti</Item>			
@@ -403,15 +403,15 @@
 		<Item English_Text = "Error saving clip" ID = "ErrorSaving">Errore salvataggio</Item>
 		<Item English_Text = "New" ID = "New">Nuovo</Item>
 		<Item English_Text = "Save, Close and place on clipboard" ID = "Save_Close">Salva, chiudi e copia negli appunti</Item>
-		<Item English_Text = "Ditto Edit" ID = "Ditto_Edit">Ditto edit</Item>
-		<Item English_Text = "Ditto - Named Paste" ID = "Named_Paste_Title">Ditto - Incolla con nome</Item>
+		<Item English_Text = "Ditto Edit" ID = "Ditto_Edit">Orbia edit</Item>
+		<Item English_Text = "Ditto - Named Paste" ID = "Named_Paste_Title">Orbia - Incolla con nome</Item>
 		<Item English_Text = "Error loading data" ID = "Named_Paste_Error1">Errore caricamento dati</Item>
 		<Item English_Text = "Error finding clip with QuickPaste Text of" ID = "Named_Paste_Error2">Errore durante la ricerca della clip con Incolla veloce testo di</Item>
 		<Item English_Text = "Exception finding the clip" ID = "Named_Paste_Error3">Eccezione nel trovare la clip</Item>
-		<Item English_Text = "Ditto - Named Copy" ID = "Named_Copy_Title">Ditto - Copia nome</Item>
+		<Item English_Text = "Ditto - Named Copy" ID = "Named_Copy_Title">Orbia - Copia nome</Item>
 		<Item English_Text = "Error saving Named Copy to Database" ID = "Named_Copy_Error1">Errore durante il salvataggio della copia con nome nel database</Item>
 		<Item English_Text = "Exception saving Named Copy" ID = "Named_Copy_Error2">Eccezione durante il salvataggio della copia con nome</Item>
-		<Item English_Text = "Ditto did not receive a copy" ID = "Named_Copy_Error3">Ditto non ha ricevuto una copia</Item> 
+		<Item English_Text = "Ditto did not receive a copy" ID = "Named_Copy_Error3">Orbia non ha ricevuto una copia</Item> 
 		
 		//New strings added in 3.17 2-28-10
 		<Item English_Text = "Add-Ins" ID = "Add_Ins">Addin</Item> 
@@ -500,7 +500,7 @@
 	//Added 1/10/15
 	<Ditto_DeleteClipData>
 		<Item English_Text = "Delete Clip Data" ID = "-1">Elimina dati clip</Item>
-		<Item English_Text = "Each clip in Ditto is made of multiple clipboard items, all clipboard items in Ditto are listed below." ID = "2126">Ogni clip in Ditto è composta da più elementi negli appunti, tutti gli elementi negli appunti in Ditto sono elencati di seguito.</Item>
+		<Item English_Text = "Each clip in Ditto is made of multiple clipboard items, all clipboard items in Ditto are listed below." ID = "2126">Ogni clip in Orbia è composta da più elementi negli appunti, tutti gli elementi negli appunti in Orbia sono elencati di seguito.</Item>
 		<Item English_Text = "Search Options" ID = "2120">Opzioni ricerca</Item>
 		<Item English_Text = "Title" ID = "1042">Titolo</Item>
 		<Item English_Text = "Create Date Range" ID = "1043">Crea intervallo date</Item>

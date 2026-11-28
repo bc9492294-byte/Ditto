@@ -1216,7 +1216,7 @@ void CDeleteClipData::OnCancel()
 void CDeleteClipData::OnBnClickedBtCompactAndRepair()
 {
 	auto msg = theApp.m_Language.GetString("CompactRepairWarning", "Warning this can take quite a long time and require up to double the hard drive space as your current database size, Continue?");
-	int ret = MessageBox(msg, _T("Ditto"), MB_OKCANCEL);
+	int ret = MessageBox(msg, _T("Orbia"), MB_OKCANCEL);
 
 	if (ret == IDOK)
 	{

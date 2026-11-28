@@ -353,7 +353,7 @@ bool ClipHasEditableImage(int clipId)
 bool OpenImageEditorForClip(int clipId)
 {
 	Gdiplus::Bitmap *bmp = HpLoadClipBitmap(clipId);
-	CString title = L"Imagem do Ditto";
+	CString title = L"Imagem do Orbia";
 
 	if (bmp == NULL)
 	{

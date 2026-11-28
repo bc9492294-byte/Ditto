@@ -226,7 +226,7 @@ bool CEditWnd::DoSaveItem(int index)
 		{
 			CString cs;
 			cs.Format(_T("%s '%s'"), theApp.m_Language.GetString("ErrorSaving", "Error saving clip"), m_tabControl.GetTabTitle(index));
-			MessageBox(cs, _T("Ditto"), MB_OK);
+			MessageBox(cs, _T("Orbia"), MB_OK);
 		}
 	}
 

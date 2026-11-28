@@ -1172,7 +1172,7 @@ void CImageEditorWnd::OnPaint()
 			Gdiplus::SolidBrush t(Gdiplus::Color(255, 232, 232, 235));
 			Gdiplus::StringFormat sf;
 			sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-			g.DrawString(L"Ditto+ Editor", -1, &f, Gdiplus::RectF((Gdiplus::REAL)S(14), 0, (Gdiplus::REAL)(canvas.left - S(14)), (Gdiplus::REAL)canvas.top), &sf, &t);
+			g.DrawString(L"Orbia Editor", -1, &f, Gdiplus::RectF((Gdiplus::REAL)S(14), 0, (Gdiplus::REAL)(canvas.left - S(14)), (Gdiplus::REAL)canvas.top), &sf, &t);
 		}
 
 		for (size_t i = 0; i < m_buttons.size(); i++)

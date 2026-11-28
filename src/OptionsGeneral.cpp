@@ -253,7 +253,7 @@ BOOL COptionsGeneral::OnApply()
 			CString cs;
 			cs.Format(_T("Error loading language file - %s - \n\n%s"), csLanguage, theApp.m_Language.m_csLastError);
 
-			MessageBox(cs, _T("Ditto"), MB_OK);
+			MessageBox(cs, _T("Orbia"), MB_OK);
 		}
 	}
 
@@ -270,7 +270,7 @@ BOOL COptionsGeneral::OnApply()
 			CString cs;
 			cs.Format(_T("The database %s does not exist.\n\nCreate a new database?"), resolvedPath);
 
-			if(MessageBox(cs, _T("Ditto"), MB_OKCANCEL) == IDOK)
+			if(MessageBox(cs, _T("Orbia"), MB_OKCANCEL) == IDOK)
 			{
 				// -- create a new one
 				if(CreateDB(resolvedPath))
@@ -289,7 +289,7 @@ BOOL COptionsGeneral::OnApply()
 		{
 			if(ValidDB(resolvedPath) == FALSE)
 			{
-				MessageBox(_T("Invalid Database"), _T("Ditto"), MB_OK);
+				MessageBox(_T("Invalid Database"), _T("Orbia"), MB_OK);
 				m_ePath.SetFocus();
 				return FALSE;
 			}
@@ -305,7 +305,7 @@ BOOL COptionsGeneral::OnApply()
 
 			if(OpenDatabase(resolvedPath) == FALSE)
 			{
-				MessageBox(_T("Error Opening new database"), _T("Ditto"), MB_OK);
+				MessageBox(_T("Error Opening new database"), _T("Orbia"), MB_OK);
 				m_ePath.SetFocus();
 				return FALSE;
 			}
@@ -397,7 +397,7 @@ void COptionsGeneral::OnGetPath()
 	{
 		if(ValidDB(csPath) == FALSE)
 		{
-			MessageBox(_T("Invalid Database"), _T("Ditto"), MB_OK);
+			MessageBox(_T("Invalid Database"), _T("Orbia"), MB_OK);
 			m_ePath.SetFocus();
 		}
 		else
@@ -434,14 +434,14 @@ void COptionsGeneral::OnButtonAbout()
 									   Lang.GetAuthor(), 
 									   Lang.GetNotes());
 
-		MessageBox(csMessage, _T("Ditto"), MB_OK);
+		MessageBox(csMessage, _T("Orbia"), MB_OK);
 	}
 	else
 	{
 		CString csError;
 		csError.Format(_T("Error loading language file - %s - reason = "), csLanguage, Lang.m_csLastError);
 
-		MessageBox(csError, _T("Ditto"), MB_OK);
+		MessageBox(csError, _T("Orbia"), MB_OK);
 	}
 }
 
@@ -558,14 +558,14 @@ void COptionsGeneral::OnBnClickedButtonTheme()
 			theme.Author(),
 			theme.Notes());
 
-		MessageBox(csMessage, _T("Ditto"), MB_OK);
+		MessageBox(csMessage, _T("Orbia"), MB_OK);
 	}
 	else
 	{
 		CString csError;
 		csError.Format(_T("Error loading theme file - %s - reason = "), csTheme, theme.LastError());
 
-		MessageBox(csError, _T("Ditto"), MB_OK);
+		MessageBox(csError, _T("Orbia"), MB_OK);
 	}
 }
 
