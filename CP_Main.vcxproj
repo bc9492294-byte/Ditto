@@ -602,6 +602,7 @@
     <ClCompile Include="src\ImageHelper.cpp" />
     <ClCompile Include="src\HoverPreview.cpp" />
     <ClCompile Include="src\ImageEditor.cpp" />
+    <ClCompile Include="src\VideoEditor.cpp" />
     <ClCompile Include="src\ImageViewer.cpp" />
     <ClCompile Include="src\MagneticWnd.cpp" />
     <ClCompile Include="src\MainFrm.cpp" />
@@ -871,6 +872,7 @@
     <ClInclude Include="src\ImageHelper.h" />
     <ClInclude Include="src\HoverPreview.h" />
     <ClInclude Include="src\ImageEditor.h" />
+    <ClInclude Include="src\VideoEditor.h" />
     <ClInclude Include="src\ImageViewer.h" />
     <ClInclude Include="src\MagneticWnd.h" />
     <ClInclude Include="src\MainFrm.h" />

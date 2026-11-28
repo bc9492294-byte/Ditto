@@ -4,6 +4,7 @@
 #include "CP_Main.h"
 #include "HoverPreview.h"
 #include "ImageEditor.h"
+#include "VideoEditor.h"
 #include "Options.h"
 #include "Clip.h"
 #include <shellapi.h>
@@ -147,7 +148,7 @@ void CHoverPreviewSettings::AppendToMenu(CMenu *pMenu, bool editEnabled)
 
 	pMenu->InsertMenu(0, MF_BYPOSITION | MF_SEPARATOR);
 	pMenu->InsertMenu(0, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)sub.Detach(), L"Pré-visualização (imagens e vídeos)");
-	pMenu->InsertMenu(0, MF_BYPOSITION | MF_STRING | (editEnabled ? 0 : MF_GRAYED), ID_HP_EDIT_IMAGE, L"Editar imagem");
+	pMenu->InsertMenu(0, MF_BYPOSITION | MF_STRING | (editEnabled ? 0 : MF_GRAYED), ID_HP_EDIT_IMAGE, L"Editar imagem / vídeo");
 }
 
 bool CHoverPreviewSettings::HandleCommand(UINT id)
@@ -362,7 +363,7 @@ bool ClipHasEditableImage(int clipId)
 	{
 		for (int i = 0; i < files.GetCount(); i++)
 		{
-			if (CClipPreviewSource::IsImageFile(files[i]))
+			if (CClipPreviewSource::IsImageFile(files[i]) || CClipPreviewSource::IsVideoFile(files[i]))
 				return true;
 		}
 	}
@@ -392,7 +393,18 @@ bool OpenImageEditorForClip(int clipId)
 	}
 
 	if (bmp == NULL)
+	{
+		CStringArray files;
+		if (HpGetFiles(clipId, files))
+		{
+			for (int i = 0; i < files.GetCount(); i++)
+			{
+				if (CClipPreviewSource::IsVideoFile(files[i]) && ::PathFileExists(files[i]))
+					return CVideoEditorWnd::Open(files[i]);
+			}
+		}
 		return false;
+	}
 
 	return CImageEditorWnd::Open(bmp, title);
 }
@@ -1343,7 +1355,7 @@ void CHoverPreviewWnd::OnPaint()
 			g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
 
 			CString help = m_videoPath.IsEmpty() ? L"Clique: editar   ·   Ctrl+roda: tamanho   ·   Botão direito: opções"
-				: L"Clique: pausar   ·   Ctrl+roda: tamanho   ·   Botão direito: opções";
+				: L"Clique: editar vídeo   ·   Ctrl+roda: tamanho   ·   Botão direito: opções";
 
 			Gdiplus::RectF rf((Gdiplus::REAL)Scale(8), (Gdiplus::REAL)(rc.bottom - footer - 1), (Gdiplus::REAL)(rc.Width() - Scale(16)), (Gdiplus::REAL)footer);
 			Gdiplus::RectF measured;
@@ -1375,14 +1387,9 @@ void CHoverPreviewWnd::OnLButtonUp(UINT nFlags, CPoint point)
 {
 	if (m_videoPath.IsEmpty() == FALSE)
 	{
-		if (m_player)
-		{
-			if (m_videoPaused)
-				m_player->Play();
-			else
-				m_player->Pause();
-			m_videoPaused = !m_videoPaused;
-		}
+		CString path = m_videoPath;
+		HidePreview();
+		CVideoEditorWnd::Open(path);
 		return;
 	}
 
@@ -1398,8 +1405,8 @@ void CHoverPreviewWnd::ShowMenu(CPoint screenPt)
 {
 	CMenu menu;
 	menu.CreatePopupMenu();
-	bool canEdit = m_bitmap != NULL && m_videoPath.IsEmpty();
-	menu.AppendMenu(MF_STRING | (canEdit ? 0 : MF_GRAYED), ID_HP_EDIT_IMAGE, L"Editar imagem");
+	bool canEdit = m_bitmap != NULL || !m_videoPath.IsEmpty();
+	menu.AppendMenu(MF_STRING | (canEdit ? 0 : MF_GRAYED), ID_HP_EDIT_IMAGE, L"Editar imagem / vídeo");
 	menu.AppendMenu(MF_SEPARATOR);
 	CHoverPreviewSettings::FillSettingsMenu(menu);
 
