@@ -2175,7 +2175,7 @@ void CQListCtrl::UpdateHoverPreview(CPoint point)
 		return;
 	}
 
-	CWnd *top = GetTopLevelParent();
+	CWnd *top = CWnd::FromHandle(::GetAncestor(m_hWnd, GA_ROOT));
 	if (top == NULL || ::IsWindowVisible(top->m_hWnd) == FALSE)
 		return;
 

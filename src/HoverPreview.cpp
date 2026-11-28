@@ -35,6 +35,8 @@ void HpLog(LPCTSTR fmt, ...)
 	if (FAILED(::SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, 0, docs)))
 		return;
 	CString path = CString(docs) + _T("\\Area de Transferencia\\dittoplus_log.txt");
+	if (!::PathFileExists(path))
+		return;   // diagnostics only when this file exists
 	CString msg;
 	va_list args;
 	va_start(args, fmt);
@@ -880,7 +882,7 @@ void CHoverPreviewWnd::Reposition()
 	int H = ch + 2 * border + footer;
 
 	CRect owner = m_anchorRow;
-	CWnd *top = m_pList->GetTopLevelParent();
+	CWnd *top = CWnd::FromHandle(::GetAncestor(m_pList->m_hWnd, GA_ROOT));
 	if (top)
 		top->GetWindowRect(owner);
 
@@ -1146,7 +1148,7 @@ void CHoverPreviewWnd::TrackMouse()
 	}
 
 	// small grace area: the border between the list and the preview
-	CWnd *top = m_pList->GetTopLevelParent();
+	CWnd *top = CWnd::FromHandle(::GetAncestor(m_pList->m_hWnd, GA_ROOT));
 	if (top && IsShowing())
 	{
 		CRect owner;
@@ -1338,7 +1340,7 @@ void CHoverPreviewWnd::ShowMenu(CPoint screenPt)
 	menu.AppendMenu(MF_SEPARATOR);
 	CHoverPreviewSettings::FillSettingsMenu(menu);
 
-	CWnd *owner = (m_pList && m_pList->GetTopLevelParent()) ? m_pList->GetTopLevelParent() : this;
+	CWnd *owner = m_pList ? CWnd::FromHandle(::GetAncestor(m_pList->m_hWnd, GA_ROOT)) : this;
 	m_menuOpen = true;
 	UINT cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN, screenPt.x, screenPt.y, owner);
 	m_menuOpen = false;
