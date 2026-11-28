@@ -8,8 +8,11 @@
 #include "Clip.h"
 #include <shellapi.h>
 #include <shlwapi.h>
+// strmif.h (pulled in by mfplay.h) clashes with std::byte; force the Windows one
+#define byte ::byte
 #include <mfapi.h>
 #include <mfplay.h>
+#undef byte
 
 #pragma comment(lib, "mfplay.lib")
 #pragma comment(lib, "mfplat.lib")

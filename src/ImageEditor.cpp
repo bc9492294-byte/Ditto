@@ -660,9 +660,9 @@ void CImageEditorWnd::Pixelate(Gdiplus::RectF r, int block)
 		return;
 
 	int sw = EdMax(1, w / block), sh = EdMax(1, h / block);
-	Gdiplus::Bitmap small(sw, sh, PixelFormat32bppARGB);
+	Gdiplus::Bitmap tiny(sw, sh, PixelFormat32bppARGB);
 	{
-		Gdiplus::Graphics gs(&small);
+		Gdiplus::Graphics gs(&tiny);
 		gs.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBilinear);
 		gs.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
 		gs.DrawImage(m_img, Gdiplus::Rect(0, 0, sw, sh), x, y, w, h, Gdiplus::UnitPixel);
@@ -671,7 +671,7 @@ void CImageEditorWnd::Pixelate(Gdiplus::RectF r, int block)
 	g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
 	g.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
 	g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-	g.DrawImage(&small, Gdiplus::Rect(x, y, w, h), 0, 0, sw, sh, Gdiplus::UnitPixel);
+	g.DrawImage(&tiny, Gdiplus::Rect(x, y, w, h), 0, 0, sw, sh, Gdiplus::UnitPixel);
 }
 
 void CImageEditorWnd::Crop(Gdiplus::RectF r)
