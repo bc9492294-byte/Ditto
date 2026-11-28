@@ -19,6 +19,8 @@ struct IMFPMediaPlayer;
 #define ID_HP_POS_CURSOR        41033
 #define ID_HP_TOGGLE_UPSCALE    41034
 #define ID_HP_TOGGLE_FOOTER     41035
+#define ID_HP_OPEN_SETTINGS     41036
+#define ID_HP_POS_CENTER        41037
 #define ID_HP_FIRST             41000
 #define ID_HP_LAST              41049
 
@@ -41,6 +43,17 @@ public:
 	static void SetUpscale(BOOL v);
 	static BOOL Footer();
 	static void SetFooter(BOOL v);
+	static long SizeMode();               // 0 = percent of the screen, 1 = pixels
+	static void SetSizeMode(long v);
+	static long SizeWidth();              // pixels (SizeMode 1)
+	static void SetSizeWidth(long v);
+	static long SizeHeight();
+	static void SetSizeHeight(long v);
+	static long FixedX();                 // Position 3
+	static void SetFixedX(long v);
+	static long FixedY();
+	static void SetFixedY(long v);
+	static void OpenSettingsWindow();
 
 	// Fills a popup menu with the preview settings items.
 	static void FillSettingsMenu(CMenu &menu);
@@ -153,6 +166,32 @@ protected:
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
 	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
+	DECLARE_MESSAGE_MAP()
+};
+
+class CHoverPreviewWnd;
+extern CHoverPreviewWnd *g_pHoverPreview;
+
+// Settings window for the preview (built in code, no dialog resource).
+class CHoverPreviewSettingsWnd : public CWnd
+{
+public:
+	static void ShowWindowSingleton();
+protected:
+	CHoverPreviewSettingsWnd();
+	virtual void PostNcDestroy();
+	virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam);
+	void Build();
+	void Load();
+	void Save();
+	void UpdateEnables();
+	HWND Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id);
+	int S(int v);
+	CFont m_font;
+	CFont m_bold;
+	afx_msg void OnClose();
+	afx_msg HBRUSH OnCtlColor(CDC *pDC, CWnd *pWnd, UINT nCtlColor);
+	afx_msg BOOL OnEraseBkgnd(CDC *pDC);
 	DECLARE_MESSAGE_MAP()
 };
 

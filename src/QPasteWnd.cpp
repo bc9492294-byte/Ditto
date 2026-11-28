@@ -7316,6 +7316,8 @@ void CQPasteWnd::OnSystemButton()
 
 		SetMenuChecks(cmSubMenu);
 
+		cmSubMenu->InsertMenu(1, MF_BYPOSITION | MF_STRING, ID_HP_OPEN_SETTINGS, L"Configura\u00e7\u00f5es da pr\u00e9via (imagens e v\u00eddeos)...");
+
 		cmSubMenu->TrackPopupMenu(TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pp.x, pp.y, this, NULL);
 	}
 }

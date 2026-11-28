@@ -86,15 +86,31 @@ BOOL CHoverPreviewSettings::Upscale() { return CGetSetOptions::GetProfileLong(_T
 void CHoverPreviewSettings::SetUpscale(BOOL v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverUpscale"), v); }
 BOOL CHoverPreviewSettings::Footer() { return CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverFooter"), TRUE); }
 void CHoverPreviewSettings::SetFooter(BOOL v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverFooter"), v); }
+long CHoverPreviewSettings::SizeMode() { return CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverSizeMode"), 0); }
+void CHoverPreviewSettings::SetSizeMode(long v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverSizeMode"), v); }
+long CHoverPreviewSettings::SizeWidth() { long v = CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverW"), 1200); return v < 100 ? 100 : v; }
+void CHoverPreviewSettings::SetSizeWidth(long v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverW"), v); }
+long CHoverPreviewSettings::SizeHeight() { long v = CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverH"), 900); return v < 100 ? 100 : v; }
+void CHoverPreviewSettings::SetSizeHeight(long v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverH"), v); }
+long CHoverPreviewSettings::FixedX() { return CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverX"), 100); }
+void CHoverPreviewSettings::SetFixedX(long v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverX"), v); }
+long CHoverPreviewSettings::FixedY() { return CGetSetOptions::GetProfileLong(_T("DittoPlus_HoverY"), 100); }
+void CHoverPreviewSettings::SetFixedY(long v) { CGetSetOptions::SetProfileLong(_T("DittoPlus_HoverY"), v); }
+void CHoverPreviewSettings::OpenSettingsWindow() { CHoverPreviewSettingsWnd::ShowWindowSingleton(); }
 
 void CHoverPreviewSettings::FillSettingsMenu(CMenu &menu)
 {
+	menu.AppendMenu(MF_STRING, ID_HP_OPEN_SETTINGS, L"Configurações da prévia (tamanho em pixels, posição…)");
+	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (Enabled() ? MF_CHECKED : 0), ID_HP_TOGGLE_ENABLED, L"Mostrar prévia ao passar o mouse");
 	menu.AppendMenu(MF_SEPARATOR);
 
-	long size = SizePercent();
+	long size = SizeMode() == 0 ? SizePercent() : -1;
 	CString current;
-	current.Format(L"Tamanho atual: %d%% da tela  (Ctrl + roda do mouse muda)", size);
+	if (SizeMode() == 0)
+		current.Format(L"Tamanho atual: %d%% da tela  (Ctrl + roda do mouse muda)", size);
+	else
+		current.Format(L"Tamanho atual: %d × %d pixels  (Ctrl + roda do mouse muda)", SizeWidth(), SizeHeight());
 	menu.AppendMenu(MF_STRING | MF_GRAYED, 0, current);
 	for (int i = 0; i <= ID_HP_SIZE_LAST - ID_HP_SIZE_FIRST; i++)
 	{
@@ -109,8 +125,9 @@ void CHoverPreviewSettings::FillSettingsMenu(CMenu &menu)
 	}
 	menu.AppendMenu(MF_SEPARATOR);
 
-	menu.AppendMenu(MF_STRING | (Position() == 0 ? MF_CHECKED : 0), ID_HP_POS_SIDE, L"Posição: ao lado da janela do Ditto");
+	menu.AppendMenu(MF_STRING | (Position() == 0 ? MF_CHECKED : 0), ID_HP_POS_SIDE, L"Posição: ao lado da janela do Orbia");
 	menu.AppendMenu(MF_STRING | (Position() == 1 ? MF_CHECKED : 0), ID_HP_POS_CURSOR, L"Posição: perto do mouse");
+	menu.AppendMenu(MF_STRING | (Position() == 2 ? MF_CHECKED : 0), ID_HP_POS_CENTER, L"Posição: centro da tela");
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (Upscale() ? MF_CHECKED : 0), ID_HP_TOGGLE_UPSCALE, L"Ampliar imagens pequenas até o tamanho escolhido");
 	menu.AppendMenu(MF_STRING | (Footer() ? MF_CHECKED : 0), ID_HP_TOGGLE_FOOTER, L"Mostrar barra de informações embaixo da prévia");
@@ -136,7 +153,9 @@ void CHoverPreviewSettings::AppendToMenu(CMenu *pMenu, bool editEnabled)
 bool CHoverPreviewSettings::HandleCommand(UINT id)
 {
 	if (id == ID_HP_TOGGLE_ENABLED) { SetEnabled(!Enabled()); return true; }
-	if (id >= ID_HP_SIZE_FIRST && id <= ID_HP_SIZE_LAST) { SetSizePercent(g_sizeValues[id - ID_HP_SIZE_FIRST]); return true; }
+	if (id >= ID_HP_SIZE_FIRST && id <= ID_HP_SIZE_LAST) { SetSizeMode(0); SetSizePercent(g_sizeValues[id - ID_HP_SIZE_FIRST]); return true; }
+	if (id == ID_HP_OPEN_SETTINGS) { OpenSettingsWindow(); return true; }
+	if (id == ID_HP_POS_CENTER) { SetPosition(2); return true; }
 	if (id >= ID_HP_DELAY_FIRST && id <= ID_HP_DELAY_LAST) { SetDelayMs(g_delayValues[id - ID_HP_DELAY_FIRST]); return true; }
 	if (id == ID_HP_TOGGLE_VIDEO) { SetVideo(!Video()); return true; }
 	if (id == ID_HP_TOGGLE_SOUND) { SetVideoSound(!VideoSound()); return true; }
@@ -586,6 +605,8 @@ CHoverPreviewWnd::CHoverPreviewWnd()
 
 CHoverPreviewWnd::~CHoverPreviewWnd()
 {
+	if (g_pHoverPreview == this)
+		g_pHoverPreview = NULL;
 	StopVideo();
 	ClearContent();
 	for (size_t i = 0; i < m_cache.size(); i++)
@@ -593,8 +614,11 @@ CHoverPreviewWnd::~CHoverPreviewWnd()
 	m_cache.clear();
 }
 
+CHoverPreviewWnd *g_pHoverPreview = NULL;
+
 BOOL CHoverPreviewWnd::CreatePreview()
 {
+	g_pHoverPreview = this;
 	CString cls = AfxRegisterWndClass(CS_DBLCLKS, ::LoadCursor(NULL, IDC_HAND), NULL, NULL);
 	if (!CreateEx(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, cls, _T("DittoPlusPreview"), WS_POPUP, CRect(0, 0, 10, 10), NULL, 0))
 		return FALSE;
@@ -863,8 +887,19 @@ void CHoverPreviewWnd::Reposition()
 	int footer = FooterHeight();
 	int border = 1;
 
-	int maxW = HpMax(160, work.Width() * pct / 100 - 2 * border);
-	int maxH = HpMax(120, work.Height() * pct / 100 - 2 * border - footer);
+	int maxW, maxH;
+	if (CHoverPreviewSettings::SizeMode() == 1)
+	{
+		maxW = HpMin((int)CHoverPreviewSettings::SizeWidth(), work.Width()) - 2 * border;
+		maxH = HpMin((int)CHoverPreviewSettings::SizeHeight(), work.Height()) - 2 * border - footer;
+	}
+	else
+	{
+		maxW = work.Width() * pct / 100 - 2 * border;
+		maxH = work.Height() * pct / 100 - 2 * border - footer;
+	}
+	maxW = HpMax(160, maxW);
+	maxH = HpMax(120, maxH);
 
 	CSize cs = ContentSize();
 	if (cs.cx <= 0) cs.cx = 1;
@@ -887,7 +922,20 @@ void CHoverPreviewWnd::Reposition()
 		top->GetWindowRect(owner);
 
 	int x, y;
-	if (CHoverPreviewSettings::Position() == 1)
+	long posMode = CHoverPreviewSettings::Position();
+	if (posMode == 2)
+	{
+		x = work.left + (work.Width() - W) / 2;
+		y = work.top + (work.Height() - H) / 2;
+	}
+	else if (posMode == 3)
+	{
+		x = CHoverPreviewSettings::FixedX();
+		y = CHoverPreviewSettings::FixedY();
+		CRect at(x, y, x + W, y + H);
+		work = WorkAreaFor(at);
+	}
+	else if (posMode == 1)
 	{
 		CPoint pt;
 		::GetCursorPos(&pt);
@@ -1082,10 +1130,25 @@ void CHoverPreviewWnd::HidePreview()
 
 void CHoverPreviewWnd::ChangeSize(int deltaPercent)
 {
-	long v = CHoverPreviewSettings::SizePercent() + deltaPercent;
-	if (v < 15) v = 15;
-	if (v > 100) v = 100;
-	CHoverPreviewSettings::SetSizePercent(v);
+	if (CHoverPreviewSettings::SizeMode() == 1)
+	{
+		double f = deltaPercent > 0 ? 1.1 : 1.0 / 1.1;
+		long w = (long)(CHoverPreviewSettings::SizeWidth() * f);
+		long h = (long)(CHoverPreviewSettings::SizeHeight() * f);
+		if (w < 150) w = 150;
+		if (h < 120) h = 120;
+		if (w > 8000) w = 8000;
+		if (h > 8000) h = 8000;
+		CHoverPreviewSettings::SetSizeWidth(w);
+		CHoverPreviewSettings::SetSizeHeight(h);
+	}
+	else
+	{
+		long v = CHoverPreviewSettings::SizePercent() + deltaPercent;
+		if (v < 15) v = 15;
+		if (v > 100) v = 100;
+		CHoverPreviewSettings::SetSizePercent(v);
+	}
 	if (IsShowing())
 	{
 		Reposition();
@@ -1385,4 +1448,307 @@ BOOL CHoverPreviewWnd::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 		return TRUE;
 	}
 	return CWnd::OnMouseWheel(nFlags, zDelta, pt);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Settings window
+
+enum
+{
+	IDS_ENABLED = 100, IDS_MODE_PCT, IDS_PCT, IDS_MODE_PX, IDS_W, IDS_H, IDS_UPSCALE, IDS_POS, IDS_X, IDS_Y,
+	IDS_DELAY, IDS_FOOTER, IDS_VIDEO, IDS_SOUND, IDS_SAVE, IDS_CANCEL, IDS_APPLY, IDS_HERE
+};
+
+static CHoverPreviewSettingsWnd *g_settingsWnd = NULL;
+
+BEGIN_MESSAGE_MAP(CHoverPreviewSettingsWnd, CWnd)
+	ON_WM_CLOSE()
+	ON_WM_CTLCOLOR()
+	ON_WM_ERASEBKGND()
+END_MESSAGE_MAP()
+
+CHoverPreviewSettingsWnd::CHoverPreviewSettingsWnd()
+{
+}
+
+void CHoverPreviewSettingsWnd::ShowWindowSingleton()
+{
+	if (g_settingsWnd && ::IsWindow(g_settingsWnd->m_hWnd))
+	{
+		g_settingsWnd->ShowWindow(SW_SHOWNORMAL);
+		::SetForegroundWindow(g_settingsWnd->m_hWnd);
+		return;
+	}
+
+	CHoverPreviewSettingsWnd *w = new CHoverPreviewSettingsWnd();
+	CPoint pt;
+	::GetCursorPos(&pt);
+	MONITORINFO mi;
+	mi.cbSize = sizeof(mi);
+	CRect work(0, 0, 1280, 800);
+	if (::GetMonitorInfo(::MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mi))
+		work = mi.rcWork;
+
+	CString cls = AfxRegisterWndClass(0, ::LoadCursor(NULL, IDC_ARROW), (HBRUSH)(COLOR_WINDOW + 1), AfxGetApp()->LoadIcon(IDR_MAINFRAME));
+	CRect rc(0, 0, 10, 10);
+	if (!w->CreateEx(WS_EX_APPWINDOW | WS_EX_CONTROLPARENT, cls, L"Orbia — Configurações da prévia", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, rc, NULL, 0))
+	{
+		delete w;
+		return;
+	}
+	g_settingsWnd = w;
+
+	int W = w->S(560), H = w->S(560);
+	CRect wr(0, 0, W, H);
+	::AdjustWindowRectEx(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
+	w->SetWindowPos(NULL, work.left + (work.Width() - wr.Width()) / 2, work.top + (work.Height() - wr.Height()) / 2, wr.Width(), wr.Height(), SWP_NOZORDER);
+	w->Build();
+	w->Load();
+	w->ShowWindow(SW_SHOW);
+	::SetForegroundWindow(w->m_hWnd);
+}
+
+void CHoverPreviewSettingsWnd::PostNcDestroy()
+{
+	if (g_settingsWnd == this)
+		g_settingsWnd = NULL;
+	delete this;
+}
+
+int CHoverPreviewSettingsWnd::S(int v)
+{
+	int dpi = 96;
+	typedef UINT(WINAPI *GetDpiForWindowFn)(HWND);
+	static GetDpiForWindowFn fn = (GetDpiForWindowFn)::GetProcAddress(::GetModuleHandle(_T("user32.dll")), "GetDpiForWindow");
+	if (fn && m_hWnd)
+	{
+		UINT d = fn(m_hWnd);
+		if (d > 0) dpi = d;
+	}
+	return ::MulDiv(v, dpi, 96);
+}
+
+HWND CHoverPreviewSettingsWnd::Add(LPCTSTR cls, LPCTSTR text, DWORD style, int x, int y, int w, int h, int id)
+{
+	DWORD ex = 0;
+	if (_tcscmp(cls, _T("EDIT")) == 0)
+		ex = WS_EX_CLIENTEDGE;
+	HWND h1 = ::CreateWindowEx(ex, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), m_hWnd, (HMENU)(INT_PTR)id, AfxGetInstanceHandle(), NULL);
+	::SendMessage(h1, WM_SETFONT, (WPARAM)m_font.GetSafeHandle(), TRUE);
+	return h1;
+}
+
+void CHoverPreviewSettingsWnd::Build()
+{
+	LOGFONT lf;
+	memset(&lf, 0, sizeof(lf));
+	lf.lfHeight = -S(14);
+	lf.lfWeight = FW_NORMAL;
+	lf.lfQuality = CLEARTYPE_QUALITY;
+	wcscpy_s(lf.lfFaceName, L"Segoe UI");
+	m_font.CreateFontIndirect(&lf);
+	lf.lfWeight = FW_BOLD;
+	m_bold.CreateFontIndirect(&lf);
+
+	int y = 16;
+	HWND t = Add(_T("STATIC"), L"Prévia de imagens e vídeos ao passar o mouse", 0, 20, y, 520, 22, 0);
+	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
+	y += 30;
+	Add(_T("BUTTON"), L"Mostrar a prévia", BS_AUTOCHECKBOX | WS_TABSTOP, 20, y, 300, 24, IDS_ENABLED);
+	y += 36;
+
+	t = Add(_T("STATIC"), L"Tamanho", 0, 20, y, 300, 22, 0);
+	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
+	y += 28;
+	Add(_T("BUTTON"), L"Porcentagem da tela:", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 36, y, 180, 24, IDS_MODE_PCT);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 220, y, 70, 26, IDS_PCT);
+	Add(_T("STATIC"), L"%  (15 a 100)", 0, 298, y + 3, 200, 22, 0);
+	y += 34;
+	Add(_T("BUTTON"), L"Tamanho em pixels:", BS_AUTORADIOBUTTON | WS_TABSTOP, 36, y, 180, 24, IDS_MODE_PX);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 220, y, 80, 26, IDS_W);
+	Add(_T("STATIC"), L"×", 0, 306, y + 3, 16, 22, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 326, y, 80, 26, IDS_H);
+	Add(_T("STATIC"), L"largura × altura", 0, 414, y + 3, 130, 22, 0);
+	y += 34;
+	Add(_T("BUTTON"), L"Ampliar imagens pequenas até esse tamanho", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 36, y, 420, 24, IDS_UPSCALE);
+	y += 40;
+
+	t = Add(_T("STATIC"), L"Onde a prévia aparece", 0, 20, y, 300, 22, 0);
+	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
+	y += 28;
+	HWND combo = Add(_T("COMBOBOX"), L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 36, y, 300, 200, IDS_POS);
+	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Ao lado da janela do Orbia");
+	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Perto do mouse");
+	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"No centro da tela");
+	::SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)L"Numa posição fixa (X e Y)");
+	y += 36;
+	Add(_T("STATIC"), L"X:", 0, 52, y + 3, 20, 22, 0);
+	Add(_T("EDIT"), L"", WS_TABSTOP, 74, y, 80, 26, IDS_X);
+	Add(_T("STATIC"), L"Y:", 0, 166, y + 3, 20, 22, 0);
+	Add(_T("EDIT"), L"", WS_TABSTOP, 188, y, 80, 26, IDS_Y);
+	Add(_T("BUTTON"), L"Usar onde o mouse está agora", BS_PUSHBUTTON | WS_TABSTOP, 282, y - 1, 240, 28, IDS_HERE);
+	y += 44;
+
+	t = Add(_T("STATIC"), L"Outros", 0, 20, y, 300, 22, 0);
+	::SendMessage(t, WM_SETFONT, (WPARAM)m_bold.GetSafeHandle(), TRUE);
+	y += 28;
+	Add(_T("STATIC"), L"Tempo para abrir (milissegundos, 0 = na hora):", 0, 36, y + 3, 320, 22, 0);
+	Add(_T("EDIT"), L"", ES_NUMBER | WS_TABSTOP, 360, y, 70, 26, IDS_DELAY);
+	y += 34;
+	Add(_T("BUTTON"), L"Mostrar barra de informações embaixo da prévia", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 440, 24, IDS_FOOTER);
+	y += 30;
+	Add(_T("BUTTON"), L"Prévia de vídeos copiados", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 300, 24, IDS_VIDEO);
+	y += 30;
+	Add(_T("BUTTON"), L"Tocar o som dos vídeos", BS_AUTOCHECKBOX | WS_TABSTOP, 36, y, 300, 24, IDS_SOUND);
+	y += 44;
+
+	Add(_T("BUTTON"), L"Salvar", BS_DEFPUSHBUTTON | WS_TABSTOP, 230, y, 100, 32, IDS_SAVE);
+	Add(_T("BUTTON"), L"Aplicar", BS_PUSHBUTTON | WS_TABSTOP, 340, y, 100, 32, IDS_APPLY);
+	Add(_T("BUTTON"), L"Cancelar", BS_PUSHBUTTON | WS_TABSTOP, 450, y, 90, 32, IDS_CANCEL);
+
+	// fit height to content
+	CRect wr;
+	GetWindowRect(wr);
+	CRect cr(0, 0, S(560), S(y + 50));
+	::AdjustWindowRectEx(&cr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_APPWINDOW);
+	SetWindowPos(NULL, 0, 0, cr.Width(), cr.Height(), SWP_NOMOVE | SWP_NOZORDER);
+}
+
+static void HpSetInt(HWND parent, int id, long v)
+{
+	CString s;
+	s.Format(L"%d", v);
+	::SetDlgItemText(parent, id, s);
+}
+
+static long HpGetInt(HWND parent, int id, long def)
+{
+	TCHAR buf[64] = { 0 };
+	::GetDlgItemText(parent, id, buf, 63);
+	if (buf[0] == 0)
+		return def;
+	return _ttol(buf);
+}
+
+void CHoverPreviewSettingsWnd::Load()
+{
+	::CheckDlgButton(m_hWnd, IDS_ENABLED, CHoverPreviewSettings::Enabled() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(m_hWnd, IDS_MODE_PCT, CHoverPreviewSettings::SizeMode() == 0 ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(m_hWnd, IDS_MODE_PX, CHoverPreviewSettings::SizeMode() == 1 ? BST_CHECKED : BST_UNCHECKED);
+	HpSetInt(m_hWnd, IDS_PCT, CHoverPreviewSettings::SizePercent());
+	HpSetInt(m_hWnd, IDS_W, CHoverPreviewSettings::SizeWidth());
+	HpSetInt(m_hWnd, IDS_H, CHoverPreviewSettings::SizeHeight());
+	::CheckDlgButton(m_hWnd, IDS_UPSCALE, CHoverPreviewSettings::Upscale() ? BST_CHECKED : BST_UNCHECKED);
+	::SendDlgItemMessage(m_hWnd, IDS_POS, CB_SETCURSEL, CHoverPreviewSettings::Position(), 0);
+	HpSetInt(m_hWnd, IDS_X, CHoverPreviewSettings::FixedX());
+	HpSetInt(m_hWnd, IDS_Y, CHoverPreviewSettings::FixedY());
+	HpSetInt(m_hWnd, IDS_DELAY, CHoverPreviewSettings::DelayMs());
+	::CheckDlgButton(m_hWnd, IDS_FOOTER, CHoverPreviewSettings::Footer() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(m_hWnd, IDS_VIDEO, CHoverPreviewSettings::Video() ? BST_CHECKED : BST_UNCHECKED);
+	::CheckDlgButton(m_hWnd, IDS_SOUND, CHoverPreviewSettings::VideoSound() ? BST_CHECKED : BST_UNCHECKED);
+	UpdateEnables();
+}
+
+void CHoverPreviewSettingsWnd::UpdateEnables()
+{
+	bool px = ::IsDlgButtonChecked(m_hWnd, IDS_MODE_PX) == BST_CHECKED;
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_PCT), !px);
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_W), px);
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_H), px);
+	bool fixed = ::SendDlgItemMessage(m_hWnd, IDS_POS, CB_GETCURSEL, 0, 0) == 3;
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_X), fixed);
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_Y), fixed);
+	::EnableWindow(::GetDlgItem(m_hWnd, IDS_HERE), fixed);
+}
+
+void CHoverPreviewSettingsWnd::Save()
+{
+	CHoverPreviewSettings::SetEnabled(::IsDlgButtonChecked(m_hWnd, IDS_ENABLED) == BST_CHECKED);
+	CHoverPreviewSettings::SetSizeMode(::IsDlgButtonChecked(m_hWnd, IDS_MODE_PX) == BST_CHECKED ? 1 : 0);
+	long pct = HpGetInt(m_hWnd, IDS_PCT, 60);
+	if (pct < 15) pct = 15;
+	if (pct > 100) pct = 100;
+	CHoverPreviewSettings::SetSizePercent(pct);
+	long w = HpGetInt(m_hWnd, IDS_W, 1200), h = HpGetInt(m_hWnd, IDS_H, 900);
+	if (w < 100) w = 100;
+	if (h < 100) h = 100;
+	CHoverPreviewSettings::SetSizeWidth(w);
+	CHoverPreviewSettings::SetSizeHeight(h);
+	CHoverPreviewSettings::SetUpscale(::IsDlgButtonChecked(m_hWnd, IDS_UPSCALE) == BST_CHECKED);
+	long pos = (long)::SendDlgItemMessage(m_hWnd, IDS_POS, CB_GETCURSEL, 0, 0);
+	if (pos < 0) pos = 0;
+	CHoverPreviewSettings::SetPosition(pos);
+	CHoverPreviewSettings::SetFixedX(HpGetInt(m_hWnd, IDS_X, 100));
+	CHoverPreviewSettings::SetFixedY(HpGetInt(m_hWnd, IDS_Y, 100));
+	long d = HpGetInt(m_hWnd, IDS_DELAY, 0);
+	if (d < 0) d = 0;
+	if (d > 5000) d = 5000;
+	CHoverPreviewSettings::SetDelayMs(d);
+	CHoverPreviewSettings::SetFooter(::IsDlgButtonChecked(m_hWnd, IDS_FOOTER) == BST_CHECKED);
+	CHoverPreviewSettings::SetVideo(::IsDlgButtonChecked(m_hWnd, IDS_VIDEO) == BST_CHECKED);
+	CHoverPreviewSettings::SetVideoSound(::IsDlgButtonChecked(m_hWnd, IDS_SOUND) == BST_CHECKED);
+	if (g_pHoverPreview && ::IsWindow(g_pHoverPreview->m_hWnd))
+		g_pHoverPreview->SettingsChanged();
+}
+
+BOOL CHoverPreviewSettingsWnd::OnCommand(WPARAM wParam, LPARAM lParam)
+{
+	UINT id = LOWORD(wParam);
+	UINT code = HIWORD(wParam);
+	switch (id)
+	{
+	case IDS_MODE_PCT:
+	case IDS_MODE_PX:
+		UpdateEnables();
+		return TRUE;
+	case IDS_POS:
+		if (code == CBN_SELCHANGE)
+			UpdateEnables();
+		return TRUE;
+	case IDS_HERE:
+	{
+		CPoint pt;
+		::GetCursorPos(&pt);
+		HpSetInt(m_hWnd, IDS_X, pt.x);
+		HpSetInt(m_hWnd, IDS_Y, pt.y);
+		return TRUE;
+	}
+	case IDS_APPLY:
+		Save();
+		return TRUE;
+	case IDS_SAVE:
+	case IDOK:
+		Save();
+		DestroyWindow();
+		return TRUE;
+	case IDS_CANCEL:
+	case IDCANCEL:
+		DestroyWindow();
+		return TRUE;
+	}
+	return CWnd::OnCommand(wParam, lParam);
+}
+
+void CHoverPreviewSettingsWnd::OnClose()
+{
+	DestroyWindow();
+}
+
+BOOL CHoverPreviewSettingsWnd::OnEraseBkgnd(CDC *pDC)
+{
+	CRect rc;
+	GetClientRect(rc);
+	pDC->FillSolidRect(rc, ::GetSysColor(COLOR_WINDOW));
+	return TRUE;
+}
+
+HBRUSH CHoverPreviewSettingsWnd::OnCtlColor(CDC *pDC, CWnd *pWnd, UINT nCtlColor)
+{
+	if (nCtlColor == CTLCOLOR_STATIC || nCtlColor == CTLCOLOR_BTN)
+	{
+		pDC->SetBkColor(::GetSysColor(COLOR_WINDOW));
+		return ::GetSysColorBrush(COLOR_WINDOW);
+	}
+	return CWnd::OnCtlColor(pDC, pWnd, nCtlColor);
 }
