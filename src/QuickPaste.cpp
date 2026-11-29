@@ -75,6 +75,39 @@ BOOL CQuickPaste::CloseQPasteWnd()
 	return TRUE;
 }
 
+// Orbia: keep the window on the monitor where it was asked to open (mouse or caret).
+// If it does not fit to the right/bottom of that point it opens on the other side
+// of the point, and it is always clamped inside that monitor (never jumps to another one).
+static CRect OrbiaFitToMonitor(CRect r, CPoint anchor, bool flip)
+{
+	CRect work;
+	MONITORINFO mi;
+	mi.cbSize = sizeof(mi);
+	if (::GetMonitorInfo(::MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST), &mi))
+		work = mi.rcWork;
+	else
+		::SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
+
+	int w = min(r.Width(), work.Width());
+	int h = min(r.Height(), work.Height());
+	r.right = r.left + w;
+	r.bottom = r.top + h;
+
+	if (flip)
+	{
+		if (r.right > work.right)
+			r.MoveToX(anchor.x - w);
+		if (r.bottom > work.bottom)
+			r.MoveToY(anchor.y - h);
+	}
+
+	if (r.right > work.right) r.MoveToX(work.right - w);
+	if (r.left < work.left) r.MoveToX(work.left);
+	if (r.bottom > work.bottom) r.MoveToY(work.bottom - h);
+	if (r.top < work.top) r.MoveToY(work.top);
+	return r;
+}
+
 void CQuickPaste::ShowQPasteWnd(CWnd *pParent, bool bAtPrevPos, bool bFromKeyboard, BOOL bReFillList)
 {		
 	Log(StrF(_T("Start of ShowQPasteWnd, AtPrevPos: %d, FromKeyboard: %d, RefillList: %d"), bAtPrevPos, bFromKeyboard, bReFillList));
@@ -144,6 +177,7 @@ void CQuickPaste::ShowQPasteWnd(CWnd *pParent, bool bAtPrevPos, bool bFromKeyboa
 	}
 
 	CPoint ptCaret = theApp.m_activeWnd.FocusCaret();
+	bool orbiaHasCaret = !(ptCaret.x == -1 || ptCaret.y == -1);
 	if(ptCaret.x == -1 || ptCaret.y == -1)
 	{
 		CRect cr;
@@ -200,13 +234,26 @@ void CQuickPaste::ShowQPasteWnd(CWnd *pParent, bool bAtPrevPos, bool bFromKeyboa
 		CGetSetOptions::GetQuickPastePoint(point);
 
 	CRect crRect = CRect(point, csSize);
+	CPoint orbiaAnchor = crRect.CenterPoint();
+	bool orbiaFlip = false;
+	if (!bAtPrevPos && nPosition == POS_AT_CURSOR)
+	{
+		::GetCursorPos(&orbiaAnchor);
+		orbiaFlip = !CGetSetOptions::m_centerWindowBelowCursorOrCaret;
+	}
+	else if (!bAtPrevPos && nPosition == POS_AT_CARET && orbiaHasCaret)
+	{
+		orbiaAnchor = ptCaret;
+		orbiaFlip = !CGetSetOptions::m_centerWindowBelowCursorOrCaret;
+	}
 
 	bool forceMoveWindow = m_forceResizeOnNextShow;
 
-	if(CGetSetOptions::m_bEnsureEntireWindowCanBeSeen)
 	{
-		if(EnsureWindowVisible(&crRect))
+		CRect fitted = OrbiaFitToMonitor(crRect, orbiaAnchor, orbiaFlip);
+		if (fitted != crRect)
 		{
+			crRect = fitted;
 			forceMoveWindow = true;
 		}
 	}
@@ -252,10 +299,7 @@ void CQuickPaste::ShowQPasteWnd(CWnd *pParent, bool bAtPrevPos, bool bFromKeyboa
 				crRect.right = crRect.left + m_pwndPaste->m_DittoWindow.m_dpi.Scale(crRect.Width());
 				crRect.bottom = crRect.top + m_pwndPaste->m_DittoWindow.m_dpi.Scale(crRect.Height());
 
-				if (CGetSetOptions::m_bEnsureEntireWindowCanBeSeen)
-				{
-					EnsureWindowVisible(&crRect);
-				}
+				crRect = OrbiaFitToMonitor(crRect, orbiaAnchor, orbiaFlip);
 			}
 
 			m_pwndPaste->MoveWindow(crRect);
@@ -273,10 +317,7 @@ void CQuickPaste::ShowQPasteWnd(CWnd *pParent, bool bAtPrevPos, bool bFromKeyboa
 				crRect.right = crRect.left + m_pwndPaste->m_DittoWindow.m_dpi.Scale(crRect.Width());
 				crRect.bottom = crRect.top + m_pwndPaste->m_DittoWindow.m_dpi.Scale(crRect.Height());
 
-				if (CGetSetOptions::m_bEnsureEntireWindowCanBeSeen)
-				{
-					EnsureWindowVisible(&crRect);
-				}
+				crRect = OrbiaFitToMonitor(crRect, orbiaAnchor, orbiaFlip);
 			}
 			m_pwndPaste->MoveWindow(crRect);
 		}
